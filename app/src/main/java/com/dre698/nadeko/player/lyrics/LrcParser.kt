@@ -31,9 +31,30 @@ object LrcParser {
                 timed += timedLine(maxOf(0L, t - offset), rest, offset, withWords = times.size == 1)
             }
         }
-        if (timed.isNotEmpty()) return Lyrics.fromTimed(timed, provider)
+        if (timed.isNotEmpty()) return Lyrics.fromTimed(pairTranslations(timed), provider)
         val plain = rows.map { it.trim() }.filterNot { META.matches(it) }.joinToString("\n")
         return Lyrics.plain(plain, provider)
+    }
+
+    /** A second non-blank line sharing the first line's timestamp is its translation. */
+    private fun pairTranslations(lines: List<LyricLine>): List<LyricLine> {
+        val sorted = lines.sortedBy { it.time }
+        val out = ArrayList<LyricLine>(sorted.size)
+        var i = 0
+        while (i < sorted.size) {
+            val cur = sorted[i]
+            val next = sorted.getOrNull(i + 1)
+            if (next != null && next.time == cur.time && next.words == null &&
+                cur.translation == null && cur.text.isNotEmpty() && next.text.isNotEmpty()
+            ) {
+                out += cur.copy(translation = next.text)
+                i += 2
+            } else {
+                out += cur
+                i++
+            }
+        }
+        return out
     }
 
     private fun timedLine(time: Long, rest: String, offset: Long, withWords: Boolean): LyricLine {

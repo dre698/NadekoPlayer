@@ -5,8 +5,14 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.StringReader
 
-/** Parses Apple-Music-style TTML with per-word `<span begin end>` timing. */
+/**
+ * Parses Apple-Music-style TTML with per-word `<span begin end>` timing. Translations and
+ * romanizations are read from `x-translation` / `x-roman` spans inside a line, or from the
+ * `<translations>` / `<transliterations>` metadata keyed by `itunes:key`.
+ */
 object TtmlParser {
+
+    private class Para(val key: String?, val line: LyricLine, val translation: String?, val roman: String?)
 
     fun parse(xml: String?, provider: String): Lyrics? {
         if (xml.isNullOrBlank()) return null
@@ -14,19 +20,44 @@ object TtmlParser {
             val parser = Xml.newPullParser()
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             parser.setInput(StringReader(xml))
-            val lines = ArrayList<LyricLine>()
+            val paras = ArrayList<Para>()
+            val translations = HashMap<String, String>()
+            val transliterations = HashMap<String, String>()
+            var section = 0 // 1 = translation, 2 = transliteration
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
-                if (event == XmlPullParser.START_TAG && parser.name == "p") {
-                    readParagraph(parser)?.let { lines += it }
+                if (event == XmlPullParser.START_TAG) {
+                    when (parser.name) {
+                        "p" -> readParagraph(parser)?.let { paras += it }
+                        "translation" -> section = 1
+                        "transliteration" -> section = 2
+                        "text" -> if (section != 0) {
+                            val key = parser.getAttributeValue(null, "for")
+                            val value = collapse(readElementText(parser))
+                            if (key != null && value.isNotEmpty()) {
+                                (if (section == 1) translations else transliterations).putIfAbsent(key, value)
+                            }
+                        }
+                    }
+                } else if (event == XmlPullParser.END_TAG &&
+                    (parser.name == "translation" || parser.name == "transliteration")
+                ) {
+                    section = 0
                 }
                 event = parser.next()
+            }
+            val lines = paras.map { p ->
+                val tr = p.translation ?: p.key?.let { translations[it] }
+                val ro = p.roman ?: p.key?.let { transliterations[it] }
+                if (tr == null && ro == null) p.line else p.line.copy(translation = tr, romanization = ro)
             }
             if (lines.isEmpty()) null else Lyrics.fromTimed(lines, provider)
         } catch (e: Exception) {
             null
         }
     }
+
+    private fun collapse(s: String) = s.replace(Regex("\\s+"), " ").trim()
 
     private fun isSkippedRole(role: String?) = role == "x-bg" || role == "x-translation" || role == "x-roman"
 
@@ -59,19 +90,31 @@ object TtmlParser {
         return sb.toString()
     }
 
-    private fun readParagraph(p: XmlPullParser): LyricLine? {
+    private fun readParagraph(p: XmlPullParser): Para? {
         if (isSkippedRole(p.getAttributeValue(null, "role"))) {
             skipElement(p)
             return null
         }
+        val key = p.getAttributeValue(null, "key")
         val paragraphBegin = p.getAttributeValue(null, "begin")
         val builder = LineBuilder()
+        val translation = StringBuilder()
+        val roman = StringBuilder()
         var depth = 1
         while (depth > 0) {
             when (nextEvent(p)) {
                 XmlPullParser.START_TAG -> {
                     val span = p.name == "span"
-                    if (span && isSkippedRole(p.getAttributeValue(null, "role"))) {
+                    val role = if (span) p.getAttributeValue(null, "role") else null
+                    if (role == "x-translation") {
+                        translation.append(' ').append(readElementText(p))
+                        continue
+                    }
+                    if (role == "x-roman") {
+                        roman.append(' ').append(readElementText(p))
+                        continue
+                    }
+                    if (isSkippedRole(role)) {
                         skipElement(p)
                         continue
                     }
@@ -97,7 +140,13 @@ object TtmlParser {
         val time = if (paragraphBegin != null) parseTime(paragraphBegin) else builder.firstStart()
         if (time < 0) return null
         val line = builder.build(time)
-        return if (line.text.isEmpty()) null else line
+        if (line.text.isEmpty()) return null
+        return Para(
+            key = key,
+            line = line,
+            translation = collapse(translation.toString()).ifEmpty { null },
+            roman = collapse(roman.toString()).ifEmpty { null },
+        )
     }
 
     /** Supports clock-time (`1:02.5`, `00:01:02.500`) and offset-time (`12.5s`, `1500ms`, `2m`). */

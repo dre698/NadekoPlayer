@@ -86,5 +86,6 @@ dependencies {
     implementation(libs.androidx.media3.session)
 
     implementation(libs.androidx.palette.ktx)
+    implementation(libs.material.kolor)
     implementation(libs.kotlinx.coroutines.android)
 }

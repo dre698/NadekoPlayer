@@ -2,6 +2,7 @@ package com.dre698.nadeko.player.ui.components
 
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,16 +10,19 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +54,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dre698.nadeko.player.lyrics.LyricLine
@@ -61,9 +64,12 @@ import kotlin.math.abs
 
 private enum class LineRole { Past, Active, Future }
 
+private val ScrollEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 /**
  * Apple-Music-style lyrics. Synced lyrics highlight the active line; word-synced lyrics additionally
- * fill the active line progressively, word by word, with a feathered edge.
+ * fill the active line progressively, word by word, with a feathered edge. A translation and a
+ * romanization can be shown under each line.
  */
 @Composable
 fun LyricsPane(
@@ -73,13 +79,16 @@ fun LyricsPane(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    showTranslation: Boolean = true,
+    showRomanization: Boolean = true,
+    blurInactive: Boolean = true,
 ) {
     when {
         lyrics.instrumental -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Instrumental", color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         !lyrics.synced -> PlainLyrics(lyrics, color, modifier)
-        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, modifier)
+        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, modifier)
     }
 }
 
@@ -106,13 +115,16 @@ private fun SyncedLyrics(
     isPlaying: Boolean,
     onSeek: (Long) -> Unit,
     color: Color,
+    showTranslation: Boolean,
+    showRomanization: Boolean,
+    blurInactive: Boolean,
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
     val frame = remember(lyrics) { mutableLongStateOf(positionMs()) }
     var active by remember(lyrics) { mutableIntStateOf(lyrics.indexAt(positionMs())) }
     var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
-    var lastScrolled by remember(lyrics) { mutableIntStateOf(-1) }
+    var positioned by remember(lyrics) { mutableStateOf(false) }
     val latestPosition by rememberUpdatedState(positionMs)
     val latestPlaying by rememberUpdatedState(isPlaying)
 
@@ -134,16 +146,21 @@ private fun SyncedLyrics(
         }
     }
 
+    // Glide the active line to the anchor with one long ease-out, instead of jumping item to item.
     LaunchedEffect(active, followAfter) {
         val wait = followAfter - SystemClock.uptimeMillis()
         if (wait > 0) delay(wait)
         val target = active.coerceAtLeast(0)
-        if (lastScrolled >= 0 && abs(target - lastScrolled) <= 3) {
-            listState.animateScrollToItem(target)
+        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+        if (info != null && positioned) {
+            val delta = info.offset.toFloat()
+            if (abs(delta) > 1f) {
+                listState.animateScrollBy(delta, tween(durationMillis = 700, easing = ScrollEasing))
+            }
         } else {
             listState.scrollToItem(target)
+            positioned = true
         }
-        lastScrolled = target
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -161,12 +178,17 @@ private fun SyncedLyrics(
                 }
                 val next = lyrics.lines.getOrNull(i + 1)?.time ?: (line.time + 4000L)
                 LyricLineItem(
+                    index = i,
+                    listState = listState,
                     line = line,
                     nextTime = next,
                     role = role,
                     distance = if (active < 0) 4 else minOf(abs(i - active), 4),
                     frame = frame,
                     color = color,
+                    showTranslation = showTranslation,
+                    showRomanization = showRomanization,
+                    blurInactive = blurInactive,
                     onClick = { if (line.time >= 0 && !line.isInterlude) onSeek(line.time) },
                 )
             }
@@ -176,12 +198,17 @@ private fun SyncedLyrics(
 
 @Composable
 private fun LyricLineItem(
+    index: Int,
+    listState: LazyListState,
     line: LyricLine,
     nextTime: Long,
     role: LineRole,
     distance: Int,
     frame: MutableLongState,
     color: Color,
+    showTranslation: Boolean,
+    showRomanization: Boolean,
+    blurInactive: Boolean,
     onClick: () -> Unit,
 ) {
     val active = role == LineRole.Active
@@ -200,7 +227,7 @@ private fun LyricLineItem(
         label = "lineScale",
     )
     val blurRadius by animateDpAsState(
-        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance else 0.dp,
+        targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance else 0.dp,
         animationSpec = tween(300),
         label = "lineBlur",
     )
@@ -218,29 +245,58 @@ private fun LyricLineItem(
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(0f, 0.5f)
+                // Slight parallax: lines near the edges of the viewport drift a little while scrolling.
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                if (item != null) {
+                    val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
+                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                    val ratio = ((item.offset + item.size / 2f - center) / (viewport / 2f)).coerceIn(-1f, 1f)
+                    translationY = ratio * ratio * ratio * 24f
+                }
             }
             .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded) else Modifier)
     ) {
-        Text(
-            text = line.text,
-            color = if (overlay) Color.Transparent else color,
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold,
-            onTextLayout = { layout = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (overlay) {
-                        Modifier.drawWithContent {
-                            drawContent()
-                            layout?.let {
-                                drawWordFill(it, line.words.orEmpty(), frame.longValue, color, color.copy(alpha = 0.45f), featherPx)
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = line.text,
+                color = if (overlay) Color.Transparent else color,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                onTextLayout = { layout = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (overlay) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                layout?.let {
+                                    drawWordFill(it, line.words.orEmpty(), frame.longValue, color, color.copy(alpha = 0.45f), featherPx)
+                                }
                             }
-                        }
-                    } else Modifier
-                ),
-        )
+                        } else Modifier
+                    ),
+            )
+            if (showRomanization && !line.romanization.isNullOrBlank()) {
+                Text(
+                    text = line.romanization,
+                    color = color.copy(alpha = color.alpha * 0.85f),
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+            }
+            if (showTranslation && !line.translation.isNullOrBlank()) {
+                Text(
+                    text = line.translation,
+                    color = color.copy(alpha = color.alpha * 0.6f),
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 

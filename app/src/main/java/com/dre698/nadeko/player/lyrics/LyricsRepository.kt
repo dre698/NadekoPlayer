@@ -2,6 +2,7 @@ package com.dre698.nadeko.player.lyrics
 
 import android.content.Context
 import android.net.Uri
+import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +31,7 @@ private data class LrcHit(val synced: String?, val plain: String?, val instrumen
  * Resolution order: manually chosen file -> sidecar file next to the song -> local cache ->
  * online (TTML first for word-level timing, then LRCLIB). Everything found online is cached.
  */
-class LyricsRepository(private val context: Context) {
+class LyricsRepository(private val context: Context, private val settings: AppSettings) {
 
     private val root = File(context.filesDir, "lyrics")
     private val manualDir = File(root, "manual")
@@ -47,6 +48,7 @@ class LyricsRepository(private val context: Context) {
             readSidecar(song)?.let { return@withContext LyricsUi.Ready(it) }
             readStored(cacheDir, song, null)?.let { return@withContext LyricsUi.Ready(it) }
             if (negativeFresh(song)) return@withContext LyricsUi.NotFound
+            if (!settings.fetchOnline.flow.value) return@withContext LyricsUi.NotFound
         }
         fetchOnline(song)
     }
@@ -62,6 +64,11 @@ class LyricsRepository(private val context: Context) {
         deleteStored(manualDir, song)
         File(manualDir, "${song.id}.${if (isTtml) "ttml" else "lrc"}").writeText(text)
         lyrics
+    }
+
+    /** Deletes every cached (fetched) lyric; files the user chose manually are kept. */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        cacheDir.listFiles()?.forEach { it.delete() }
     }
 
     /** Removes the chosen file and cached lyrics for [song]. */
@@ -129,7 +136,7 @@ class LyricsRepository(private val context: Context) {
         var failed = false
 
         // 1) TTML (word-level timing)
-        for (provider in TTML_PROVIDERS) {
+        for (provider in if (settings.preferTtml.flow.value) TTML_PROVIDERS else emptyList()) {
             try {
                 val ttml = provider.fetch(q.artist, q.title, q.album, q.durationSec)
                 val lyrics = TtmlParser.parse(ttml, provider.label)

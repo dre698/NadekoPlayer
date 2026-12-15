@@ -1,6 +1,12 @@
 package com.dre698.nadeko.player.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -182,7 +188,10 @@ fun SongsTab(
     actions: LibraryActions,
     bottomPadding: Dp,
 ) {
-    var query by remember { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val filtered = remember(songs, query) {
         if (query.isBlank()) songs else songs.filter {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
@@ -196,17 +205,34 @@ fun SongsTab(
         bottomPadding = bottomPadding,
         header = {
             Column {
-                ScreenTitle("Songs")
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    placeholder = { Text("Search ${songs.size} songs") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                )
-                Spacer(Modifier.height(8.dp))
+                if (searching) {
+                    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                            placeholder = { Text("Search ${songs.size} songs") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(28.dp),
+                        )
+                        IconButton(onClick = {
+                            query = ""
+                            searching = false
+                            focusManager.clearFocus()
+                        }) { Icon(Icons.Rounded.Close, "Close search") }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        ScreenTitle("Songs", Modifier.weight(1f))
+                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search") }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
                 FilledTonalButton(
                     onClick = { actions.onShuffle(filtered) },
                     modifier = Modifier.padding(horizontal = 16.dp),

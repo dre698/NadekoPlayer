@@ -2,6 +2,7 @@ package com.dre698.nadeko.player.lyrics
 
 import android.content.Context
 import android.net.Uri
+import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -10,9 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** Holds the lyrics state for whichever song the lyrics view last asked for. */
-class LyricsHolder(context: Context, private val scope: CoroutineScope) {
+class LyricsHolder(context: Context, private val scope: CoroutineScope, settings: AppSettings) {
 
-    private val repo = LyricsRepository(context)
+    private val repo = LyricsRepository(context, settings)
     private val _state = MutableStateFlow<LyricsUi>(LyricsUi.Idle)
     val state: StateFlow<LyricsUi> = _state
 
@@ -25,6 +26,13 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope) {
     }
 
     fun refetch(song: Song) = start(song, force = true)
+
+    fun clearAllCache(onDone: () -> Unit = {}) {
+        scope.launch {
+            repo.clearCache()
+            onDone()
+        }
+    }
 
     fun clear(song: Song) {
         job?.cancel()

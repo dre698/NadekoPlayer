@@ -12,6 +12,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -177,6 +179,8 @@ fun FullPlayer(onCollapse: () -> Unit) {
             .fillMaxSize()
             .background(scheme.surface)
             .background(Brush.verticalGradient(listOf(tint, Color.Transparent)))
+            // Swallow touches so the library underneath cannot be tapped through the player.
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
@@ -312,6 +316,10 @@ private fun LyricsBlock(song: Song, playing: Boolean) {
         if (uri != null) app.lyrics.import(song, uri)
     }
     var menu by remember { mutableStateOf(false) }
+    val settings = app.settings
+    val showTranslation by settings.showTranslation.flow.collectAsStateWithLifecycle()
+    val showRomanization by settings.showRomanization.flow.collectAsStateWithLifecycle()
+    val blurLyrics by settings.blurLyrics.flow.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -324,6 +332,20 @@ private fun LyricsBlock(song: Song, playing: Boolean) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Lyrics options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    (ui as? LyricsUi.Ready)?.lyrics?.let { l ->
+                        if (l.hasTranslation) {
+                            DropdownMenuItem(
+                                text = { Text(if (showTranslation) "Hide translation" else "Show translation") },
+                                onClick = { menu = false; settings.showTranslation.set(!showTranslation) },
+                            )
+                        }
+                        if (l.hasRomanization) {
+                            DropdownMenuItem(
+                                text = { Text(if (showRomanization) "Hide romanization" else "Show romanization") },
+                                onClick = { menu = false; settings.showRomanization.set(!showRomanization) },
+                            )
+                        }
+                    }
                     DropdownMenuItem(text = { Text("Choose lyrics file") }, onClick = { menu = false; picker.launch(arrayOf("*/*")) })
                     DropdownMenuItem(text = { Text("Search again") }, onClick = { menu = false; app.lyrics.refetch(song) })
                     DropdownMenuItem(text = { Text("Remove saved lyrics") }, onClick = { menu = false; app.lyrics.clear(song) })
@@ -337,6 +359,9 @@ private fun LyricsBlock(song: Song, playing: Boolean) {
                     positionMs = { app.controller.livePosition() },
                     isPlaying = playing,
                     onSeek = { app.controller.seekTo(it) },
+                    showTranslation = showTranslation,
+                    showRomanization = showRomanization,
+                    blurInactive = blurLyrics,
                 )
                 LyricsUi.Idle, LyricsUi.Loading -> LoadingIndicator()
                 LyricsUi.NotFound, LyricsUi.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

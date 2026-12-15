@@ -3,7 +3,13 @@ package com.dre698.nadeko.player.lyrics
 /** A single timed word. [from]/[to] are character offsets into the owning line's text. */
 data class LyricWord(val start: Long, val end: Long, val from: Int, val to: Int)
 
-data class LyricLine(val time: Long, val text: String, val words: List<LyricWord>? = null) {
+data class LyricLine(
+    val time: Long,
+    val text: String,
+    val words: List<LyricWord>? = null,
+    val translation: String? = null,
+    val romanization: String? = null,
+) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L
     val isInterlude: Boolean get() = text.isEmpty()
@@ -16,6 +22,8 @@ class Lyrics(
     val provider: String = "",
 ) {
     val wordSynced: Boolean = synced && lines.any { it.words != null }
+    val hasTranslation: Boolean = lines.any { !it.translation.isNullOrBlank() }
+    val hasRomanization: Boolean = lines.any { !it.romanization.isNullOrBlank() }
 
     /** Index of the last line whose start time is <= [ms], or -1 before the first line. */
     fun indexAt(ms: Long): Int {
@@ -70,7 +78,7 @@ class Lyrics(
                 }
                 out += l
             }
-            return if (out.isEmpty()) null else Lyrics(out, true, false, provider)
+            return if (out.isEmpty()) null else Lyrics(Romanizer.apply(out), true, false, provider)
         }
     }
 }
