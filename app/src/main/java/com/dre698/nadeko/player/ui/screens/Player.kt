@@ -5,6 +5,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -155,6 +161,16 @@ fun FullPlayer(onCollapse: () -> Unit) {
         }
     }
     val tint by animateColorAsState(accent.copy(alpha = 0.4f), label = "accent")
+    val artCorner by animateDpAsState(
+        targetValue = if (playing) 44.dp else 28.dp,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
+        label = "artCorner",
+    )
+    val artScale by animateFloatAsState(
+        targetValue = if (playing) 1f else 0.9f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
+        label = "artScale",
+    )
 
     Box(
         Modifier
@@ -167,7 +183,17 @@ fun FullPlayer(onCollapse: () -> Unit) {
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, "Collapse", Modifier.size(32.dp)) }
-                Text("Now playing", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("PLAYING FROM", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    Text(
+                        song?.album.orEmpty(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
             }
 
@@ -180,10 +206,18 @@ fun FullPlayer(onCollapse: () -> Unit) {
                         LyricsBlock(s, playing)
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            val artShape = RoundedCornerShape(artCorner)
                             SongArt(
                                 s,
-                                Modifier.fillMaxWidth().aspectRatio(1f),
-                                RoundedCornerShape(if (playing) 44.dp else 32.dp),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        scaleX = artScale
+                                        scaleY = artScale
+                                    }
+                                    .shadow(elevation = 24.dp, shape = artShape, clip = false),
+                                artShape,
                                 px = 800,
                             )
                         }
@@ -192,8 +226,8 @@ fun FullPlayer(onCollapse: () -> Unit) {
             }
 
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(song?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(song?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, color = scheme.onSurfaceVariant)
+                Text(song?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                Text(song?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, color = scheme.primary)
             }
 
             SeekSection()
