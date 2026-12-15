@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Nadeko" parent="android:Theme.DeviceDefault.NoActionBar" />
+</resources>

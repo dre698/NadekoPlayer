@@ -1,0 +1,319 @@
+package com.dre698.nadeko.player.ui.components
+
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dre698.nadeko.player.lyrics.LyricLine
+import com.dre698.nadeko.player.lyrics.LyricWord
+import com.dre698.nadeko.player.lyrics.Lyrics
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+
+private enum class LineRole { Past, Active, Future }
+
+/**
+ * Apple-Music-style lyrics. Synced lyrics highlight the active line; word-synced lyrics additionally
+ * fill the active line progressively, word by word, with a feathered edge.
+ */
+@Composable
+fun LyricsPane(
+    lyrics: Lyrics,
+    positionMs: () -> Long,
+    isPlaying: Boolean,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    when {
+        lyrics.instrumental -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Instrumental", color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        !lyrics.synced -> PlainLyrics(lyrics, color, modifier)
+        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, modifier)
+    }
+}
+
+@Composable
+private fun PlainLyrics(lyrics: Lyrics, color: Color, modifier: Modifier) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp, horizontal = 8.dp)) {
+        itemsIndexed(lyrics.lines) { _, line ->
+            Text(
+                text = line.text.ifEmpty { " " },
+                color = color,
+                fontSize = 20.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncedLyrics(
+    lyrics: Lyrics,
+    positionMs: () -> Long,
+    isPlaying: Boolean,
+    onSeek: (Long) -> Unit,
+    color: Color,
+    modifier: Modifier,
+) {
+    val listState = rememberLazyListState()
+    val frame = remember(lyrics) { mutableLongStateOf(positionMs()) }
+    var active by remember(lyrics) { mutableIntStateOf(lyrics.indexAt(positionMs())) }
+    var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
+    var lastScrolled by remember(lyrics) { mutableIntStateOf(-1) }
+    val latestPosition by rememberUpdatedState(positionMs)
+    val latestPlaying by rememberUpdatedState(isPlaying)
+
+    // Frame clock: `frame` is only read in draw phases, so this does not recompose lines.
+    LaunchedEffect(lyrics) {
+        while (true) {
+            if (latestPlaying) withFrameNanos { } else delay(120)
+            val p = latestPosition()
+            frame.longValue = p
+            val i = lyrics.indexAt(p)
+            if (i != active) active = i
+        }
+    }
+
+    // A manual drag pauses auto-follow for a moment.
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect {
+            if (it is DragInteraction) followAfter = SystemClock.uptimeMillis() + 2500L
+        }
+    }
+
+    LaunchedEffect(active, followAfter) {
+        val wait = followAfter - SystemClock.uptimeMillis()
+        if (wait > 0) delay(wait)
+        val target = active.coerceAtLeast(0)
+        if (lastScrolled >= 0 && abs(target - lastScrolled) <= 3) {
+            listState.animateScrollToItem(target)
+        } else {
+            listState.scrollToItem(target)
+        }
+        lastScrolled = target
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val h = maxHeight
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = h * 0.3f, bottom = h * 0.6f, start = 8.dp, end = 8.dp),
+        ) {
+            itemsIndexed(lyrics.lines) { i, line ->
+                val role = when {
+                    i == active -> LineRole.Active
+                    i < active -> LineRole.Past
+                    else -> LineRole.Future
+                }
+                val next = lyrics.lines.getOrNull(i + 1)?.time ?: (line.time + 4000L)
+                LyricLineItem(
+                    line = line,
+                    nextTime = next,
+                    role = role,
+                    distance = if (active < 0) 4 else minOf(abs(i - active), 4),
+                    frame = frame,
+                    color = color,
+                    onClick = { if (line.time >= 0 && !line.isInterlude) onSeek(line.time) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricLineItem(
+    line: LyricLine,
+    nextTime: Long,
+    role: LineRole,
+    distance: Int,
+    frame: MutableLongState,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    val active = role == LineRole.Active
+    if (line.isInterlude) {
+        InterludeDots(line.time, nextTime, active, frame, color)
+        return
+    }
+    val alpha by animateFloatAsState(
+        targetValue = if (active) 1f else 0.5f,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "lineAlpha",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (active) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "lineScale",
+    )
+    val blurRadius by animateDpAsState(
+        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance else 0.dp,
+        animationSpec = tween(300),
+        label = "lineBlur",
+    )
+    val overlay = active && line.words != null
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val featherPx = with(LocalDensity.current) { 14.dp.toPx() }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded) else Modifier)
+    ) {
+        Text(
+            text = line.text,
+            color = if (overlay) Color.Transparent else color,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.Bold,
+            onTextLayout = { layout = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (overlay) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            layout?.let {
+                                drawWordFill(it, line.words.orEmpty(), frame.longValue, color, color.copy(alpha = 0.45f), featherPx)
+                            }
+                        }
+                    } else Modifier
+                ),
+        )
+    }
+}
+
+@Composable
+private fun InterludeDots(startMs: Long, endMs: Long, active: Boolean, frame: MutableLongState, color: Color) {
+    val alpha by animateFloatAsState(if (active) 1f else 0.35f, label = "dotsAlpha")
+    Canvas(
+        Modifier
+            .padding(vertical = 14.dp, horizontal = 4.dp)
+            .size(72.dp, 20.dp)
+            .graphicsLayer { this.alpha = alpha }
+    ) {
+        val progress = if (endMs > startMs) ((frame.longValue - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f) else 0f
+        val r = 6.dp.toPx()
+        for (i in 0..2) {
+            val lit = (progress * 3f - i).coerceIn(0f, 1f)
+            drawCircle(
+                color = color.copy(alpha = 0.3f + 0.7f * lit),
+                radius = r * (0.8f + 0.3f * lit),
+                center = Offset(r + i * r * 3.2f, size.height / 2f),
+            )
+        }
+    }
+}
+
+/** Character cursor (fractional) for the current playback position inside the line's words. */
+private fun cursorAt(words: List<LyricWord>, ms: Long): Float {
+    if (words.isEmpty()) return 0f
+    if (ms <= words.first().start) return words.first().from.toFloat()
+    for (w in words) {
+        if (ms < w.end) {
+            if (ms <= w.start) return w.from.toFloat()
+            val f = (ms - w.start).toFloat() / (w.end - w.start).coerceAtLeast(1L)
+            return w.from + (w.to - w.from) * f
+        }
+    }
+    return words.last().to.toFloat()
+}
+
+private fun cursorX(layout: TextLayoutResult, line: Int, cursor: Float): Float {
+    val start = layout.getLineStart(line)
+    val visibleEnd = layout.getLineEnd(line, visibleEnd = true)
+    val low = cursor.toInt().coerceIn(start, (visibleEnd - 1).coerceAtLeast(start))
+    val from = layout.getHorizontalPosition(low, true)
+    val to = if (low + 1 >= visibleEnd) layout.getLineRight(line) else layout.getHorizontalPosition(low + 1, true)
+    return from + (to - from) * (cursor - low).coerceIn(0f, 1f)
+}
+
+/** Draws each visual line with a horizontal gradient: filled before the cursor, dim after it. */
+private fun DrawScope.drawWordFill(
+    layout: TextLayoutResult,
+    words: List<LyricWord>,
+    ms: Long,
+    filled: Color,
+    unfilled: Color,
+    featherPx: Float,
+) {
+    val cursor = cursorAt(words, ms)
+    for (line in 0 until layout.lineCount) {
+        val start = layout.getLineStart(line)
+        val end = layout.getLineEnd(line, visibleEnd = true)
+        val edge = when {
+            cursor <= start -> layout.getLineLeft(line) - featherPx
+            cursor >= end -> layout.getLineRight(line) + featherPx
+            else -> cursorX(layout, line, cursor)
+        }
+        val brush = Brush.horizontalGradient(
+            colors = listOf(filled, unfilled),
+            startX = edge - featherPx / 2f,
+            endX = edge + featherPx / 2f,
+        )
+        clipRect(left = 0f, top = layout.getLineTop(line), right = size.width, bottom = layout.getLineBottom(line)) {
+            drawText(layout, brush = brush, alpha = 1f)
+        }
+    }
+}

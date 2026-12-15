@@ -1,0 +1,127 @@
+package com.dre698.nadeko.player.lyrics
+
+/** A single timed word. [from]/[to] are character offsets into the owning line's text. */
+data class LyricWord(val start: Long, val end: Long, val from: Int, val to: Int)
+
+data class LyricLine(val time: Long, val text: String, val words: List<LyricWord>? = null) {
+    /** End of the last word, or -1 when the line has no word timing. */
+    val end: Long get() = words?.lastOrNull()?.end ?: -1L
+    val isInterlude: Boolean get() = text.isEmpty()
+}
+
+class Lyrics(
+    val lines: List<LyricLine>,
+    val synced: Boolean,
+    val instrumental: Boolean = false,
+    val provider: String = "",
+) {
+    val wordSynced: Boolean = synced && lines.any { it.words != null }
+
+    /** Index of the last line whose start time is <= [ms], or -1 before the first line. */
+    fun indexAt(ms: Long): Int {
+        if (!synced) return -1
+        var lo = 0
+        var hi = lines.size - 1
+        var found = -1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (lines[mid].time <= ms) {
+                found = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return found
+    }
+
+    companion object {
+        const val INTERLUDE_GAP_MS = 5000L
+        const val DEFAULT_WORD_MS = 300L
+
+        fun instrumental(provider: String) = Lyrics(emptyList(), false, true, provider)
+
+        fun plain(text: String?, provider: String): Lyrics? {
+            if (text.isNullOrBlank()) return null
+            val out = ArrayList<LyricLine>()
+            for (raw in text.replace("\r\n", "\n").replace('\r', '\n').split('\n')) {
+                val line = raw.trim()
+                if (line.isEmpty() && (out.isEmpty() || out.last().text.isEmpty())) continue
+                out += LyricLine(-1, line)
+            }
+            while (out.isNotEmpty() && out.last().text.isEmpty()) out.removeAt(out.size - 1)
+            return if (out.isEmpty()) null else Lyrics(out, false, false, provider)
+        }
+
+        /** Sorts, drops stray blank lines and inserts an interlude where a long instrumental gap exists. */
+        fun fromTimed(input: List<LyricLine>, provider: String): Lyrics? {
+            val timed = input.sortedBy { it.time }
+            val out = ArrayList<LyricLine>(timed.size)
+            for (i in timed.indices) {
+                val l = timed[i]
+                val blank = l.text.isEmpty()
+                if (blank && (out.isEmpty() || out.last().text.isEmpty() || i == timed.size - 1)) continue
+                if (!blank && out.isNotEmpty()) {
+                    val prev = out.last()
+                    val end = prev.end
+                    if (end > 0 && prev.text.isNotEmpty() && l.time - end >= INTERLUDE_GAP_MS) {
+                        out += LyricLine(end, "")
+                    }
+                }
+                out += l
+            }
+            return if (out.isEmpty()) null else Lyrics(out, true, false, provider)
+        }
+    }
+}
+
+/** Accumulates words (with timing) into one line while tracking character offsets. */
+class LineBuilder {
+    private val text = StringBuilder()
+    private val spans = ArrayList<LongArray>() // start, end, from, to
+
+    fun space() {
+        if (text.isNotEmpty() && text.last() != ' ') text.append(' ')
+    }
+
+    fun appendText(value: String) {
+        if (value.isEmpty()) return
+        if (value.first().isWhitespace()) space()
+        text.append(value.trim())
+        if (value.last().isWhitespace()) space()
+    }
+
+    fun add(token: String, start: Long, end: Long) {
+        if (token.isEmpty()) return
+        if (token.first().isWhitespace()) space()
+        val body = token.trim()
+        if (body.isNotEmpty()) {
+            val from = text.length
+            text.append(body)
+            spans += longArrayOf(start, end, from.toLong(), text.length.toLong())
+        }
+        if (token.last().isWhitespace()) space()
+    }
+
+    fun hasWords() = spans.isNotEmpty()
+
+    fun firstStart(): Long = if (spans.isEmpty()) -1L else spans[0][0]
+
+    fun build(time: Long): LyricLine {
+        val value = text.toString().trim()
+        if (spans.none { it[0] > 0 }) return LyricLine(time, value)
+        val words = ArrayList<LyricWord>(spans.size)
+        for (i in spans.indices) {
+            val s = spans[i]
+            val start = maxOf(0L, s[0])
+            val next = if (i + 1 < spans.size) spans[i + 1][0] else -1L
+            val end = when {
+                s[1] > start -> s[1]
+                next > start -> next
+                else -> start + Lyrics.DEFAULT_WORD_MS
+            }
+            words += LyricWord(start, end, s[2].toInt(), minOf(s[3].toInt(), value.length))
+        }
+        return LyricLine(time, value, words)
+    }
+}

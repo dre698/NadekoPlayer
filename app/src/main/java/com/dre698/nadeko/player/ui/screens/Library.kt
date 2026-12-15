@@ -1,0 +1,429 @@
+package com.dre698.nadeko.player.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dre698.nadeko.player.data.Album
+import com.dre698.nadeko.player.data.Artist
+import com.dre698.nadeko.player.data.Playlist
+import com.dre698.nadeko.player.data.Song
+import com.dre698.nadeko.player.data.formatTime
+import com.dre698.nadeko.player.data.rememberSongArt
+
+class LibraryActions(
+    val onPlay: (List<Song>, Int) -> Unit,
+    val onShuffle: (List<Song>) -> Unit,
+    val onPlayNext: (Song) -> Unit,
+    val onEnqueue: (Song) -> Unit,
+    val onAddToPlaylist: (Song) -> Unit,
+)
+
+@Composable
+fun SongArt(
+    song: Song?,
+    modifier: Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    px: Int = 256,
+) {
+    val art by rememberSongArt(song, px)
+    Box(
+        modifier.clip(shape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = art
+        if (bmp != null) {
+            Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+}
+
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.displaySmall,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
+fun SongRow(
+    song: Song,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    actions: LibraryActions,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(
+                "${song.artist} · ${formatTime(song.durationMs)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.onPlayNext(song) })
+                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.onEnqueue(song) })
+                DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; actions.onAddToPlaylist(song) })
+                if (onRemove != null) {
+                    DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SongList(
+    songs: List<Song>,
+    currentId: Long?,
+    isPlaying: Boolean,
+    actions: LibraryActions,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+    onRemove: ((Song) -> Unit)? = null,
+) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+        if (header != null) item { header() }
+        itemsIndexed(songs, key = { _, s -> s.id }) { i, song ->
+            SongRow(
+                song = song,
+                isCurrent = song.id == currentId,
+                isPlaying = isPlaying,
+                actions = actions,
+                onClick = { actions.onPlay(songs, i) },
+                onRemove = onRemove?.let { r -> { r(song) } },
+            )
+        }
+    }
+}
+
+@Composable
+fun SongsTab(
+    songs: List<Song>,
+    currentId: Long?,
+    isPlaying: Boolean,
+    actions: LibraryActions,
+    bottomPadding: Dp,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(songs, query) {
+        if (query.isBlank()) songs else songs.filter {
+            it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
+        }
+    }
+    SongList(
+        songs = filtered,
+        currentId = currentId,
+        isPlaying = isPlaying,
+        actions = actions,
+        bottomPadding = bottomPadding,
+        header = {
+            Column {
+                ScreenTitle("Songs")
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    placeholder = { Text("Search ${songs.size} songs") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                FilledTonalButton(
+                    onClick = { actions.onShuffle(filtered) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    enabled = filtered.isNotEmpty(),
+                ) {
+                    Icon(Icons.Rounded.Shuffle, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Shuffle all")
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        },
+    )
+}
+
+@Composable
+fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Albums")
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(albums, key = { it.id }) { album ->
+                Column(Modifier.clickable { onOpen(album) }) {
+                    SongArt(album.songs.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(28.dp), px = 400)
+                    Spacer(Modifier.height(8.dp))
+                    Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        album.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Artists")
+        LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
+            items(artists, key = { it.name }) { artist ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(artist) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            artist.name.take(1).uppercase(),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(artist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${artist.songs.size} songs",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaylistsTab(
+    playlists: List<Playlist>,
+    bottomPadding: Dp,
+    onOpen: (Playlist) -> Unit,
+    onCreate: (String) -> Unit,
+    onDelete: (Playlist) -> Unit,
+) {
+    var creating by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle("Playlists")
+        FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Icon(Icons.Rounded.Add, null)
+            Spacer(Modifier.width(8.dp))
+            Text("New playlist")
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
+            items(playlists, key = { it.id }) { p ->
+                var menu by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${p.songIds.size} songs",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete(p) })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (creating) NewPlaylistDialog(onDismiss = { creating = false }, onCreate = { creating = false; onCreate(it) })
+}
+
+@Composable
+fun DetailScreen(
+    title: String,
+    subtitle: String,
+    songs: List<Song>,
+    currentId: Long?,
+    isPlaying: Boolean,
+    actions: LibraryActions,
+    bottomPadding: Dp,
+    onBack: () -> Unit,
+    onRemove: ((Song) -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { actions.onPlay(songs, 0) }, enabled = songs.isNotEmpty()) {
+                Icon(Icons.Rounded.PlayArrow, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Play")
+            }
+            FilledTonalButton(onClick = { actions.onShuffle(songs) }, enabled = songs.isNotEmpty()) {
+                Icon(Icons.Rounded.Shuffle, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Shuffle")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SongList(
+            songs = songs,
+            currentId = currentId,
+            isPlaying = isPlaying,
+            actions = actions,
+            bottomPadding = bottomPadding,
+            onRemove = onRemove,
+        )
+    }
+}
+
+@Composable
+fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New playlist") },
+        text = {
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Name") })
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun AddToPlaylistDialog(
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onPick: (Playlist) -> Unit,
+    onCreate: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to playlist") },
+        text = {
+            Column {
+                playlists.forEach { p ->
+                    Text(
+                        p.name,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 12.dp),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    placeholder = { Text("New playlist name") },
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create & add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
