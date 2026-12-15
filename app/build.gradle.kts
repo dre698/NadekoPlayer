@@ -3,6 +3,14 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+fun gitOutput(vararg args: String): String? = runCatching {
+    providers.exec { commandLine("git", *args) }.standardOutput.asText.get().trim()
+}.getOrNull()
+
+// versionCode follows the commit count; versionName follows the latest git tag (or short hash).
+val gitCommitCount = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
+val gitVersionName = gitOutput("describe", "--tags", "--always", "--abbrev=0")?.ifEmpty { null } ?: "dev"
+
 android {
     namespace = "com.dre698.nadeko.player"
     compileSdk = 37
@@ -11,8 +19,8 @@ android {
         applicationId = "com.dre698.nadeko.player"
         minSdk = 26
         targetSdk = 37
-        versionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toInt() ?: 1
-        versionName = (project.findProperty("APP_VERSION_NAME") as? String) ?: "0.1.0"
+        versionCode = gitCommitCount
+        versionName = gitVersionName
     }
 
     signingConfigs {
