@@ -24,6 +24,9 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     private var controller: MediaController? = null
     private val pending = ArrayList<(MediaController) -> Unit>()
     private var library: Map<String, Song> = emptyMap()
+    private val prefs = context.getSharedPreferences("nadeko_playback", Context.MODE_PRIVATE)
+    private var savedQueueKey = ""
+    private var restored = false
 
     private val _currentSong = MutableStateFlow<Song?>(null)
     val currentSong: StateFlow<Song?> = _currentSong
@@ -50,7 +53,19 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     val queueIndex: StateFlow<Int> = _queueIndex
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            refresh(player)
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
+                persist(player)
+            }
+        }
     }
 
     init {
@@ -61,6 +76,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
                 controller = c
                 c.addListener(listener)
                 refresh(c)
+                restoreIfEmpty()
                 pending.forEach { it(c) }
                 pending.clear()
             }
@@ -68,8 +84,17 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
         scope.launch {
             _isPlaying.collectLatest { playing ->
+                var tick = 0
                 while (playing && isActive) {
-                    controller?.let { _positionMs.value = it.currentPosition }
+                    controller?.let {
+                        _positionMs.value = it.currentPosition
+                        if (++tick % 25 == 0) {
+                            prefs.edit()
+                                .putLong("position", it.currentPosition)
+                                .putInt("index", it.currentMediaItemIndex)
+                                .apply()
+                        }
+                    }
                     delay(200)
                 }
             }
@@ -79,6 +104,41 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     fun setLibrary(songs: List<Song>) {
         library = songs.associateBy { it.id.toString() }
         controller?.let { refresh(it) }
+        restoreIfEmpty()
+    }
+
+    /** Saves the queue, current item, position and modes so the next launch can pick up where it stopped. */
+    private fun persist(p: Player) {
+        if (p.mediaItemCount == 0) return
+        val ids = (0 until p.mediaItemCount).joinToString(",") { p.getMediaItemAt(it).mediaId }
+        val edit = prefs.edit()
+        if (ids != savedQueueKey) {
+            edit.putString("queue", ids)
+            savedQueueKey = ids
+        }
+        edit.putInt("index", p.currentMediaItemIndex)
+            .putLong("position", p.currentPosition)
+            .putBoolean("shuffle", p.shuffleModeEnabled)
+            .putInt("repeat", p.repeatMode)
+            .apply()
+    }
+
+    /** Puts the last queue back, paused, when the player is empty. Needs both the controller and the library. */
+    private fun restoreIfEmpty() {
+        if (restored) return
+        val c = controller ?: return
+        if (library.isEmpty()) return
+        restored = true
+        if (c.mediaItemCount > 0) return
+        val ids = prefs.getString("queue", null)?.split(',')?.filter { it.isNotEmpty() } ?: return
+        val songs = ids.mapNotNull { library[it] }
+        if (songs.isEmpty()) return
+        val currentId = ids.getOrNull(prefs.getInt("index", 0))
+        val index = songs.indexOfFirst { it.id.toString() == currentId }.coerceAtLeast(0)
+        c.shuffleModeEnabled = prefs.getBoolean("shuffle", false)
+        c.repeatMode = prefs.getInt("repeat", Player.REPEAT_MODE_OFF)
+        c.setMediaItems(songs.map { it.toMediaItem() }, index, prefs.getLong("position", 0L))
+        c.prepare()
     }
 
     /** Smooth, locally-extrapolated position for per-frame consumers like lyrics. */
