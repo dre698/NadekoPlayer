@@ -15,10 +15,26 @@ android {
         versionName = (project.findProperty("APP_VERSION_NAME") as? String) ?: "0.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+            if (keystorePath != null) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Personal build: signed with the debug key, no shrinking, but fully optimized Compose.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the release keystore on CI; falls back to the debug key for local builds.
+            signingConfig = if (System.getenv("KEYSTORE_PATH") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
         }
     }

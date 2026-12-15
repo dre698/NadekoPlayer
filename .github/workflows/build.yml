@@ -15,9 +15,45 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build release APK
+
+      - name: Decode keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK
+        id: apk
+        run: |
+          SHORT=$(echo "$GITHUB_SHA" | cut -c1-7)
+          VERSION=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
+          OUT="NadekoPlayer-${VERSION}-${SHORT}.apk"
+          mv app/build/outputs/apk/release/*.apk "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "short=$SHORT" >> "$GITHUB_OUTPUT"
+
+      - name: Send to Telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: "-1004447008353"
+          THREAD_ID: "638"
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n1)
+          curl --fail-with-body -sS \
+            -F chat_id="$CHAT_ID" \
+            -F message_thread_id="$THREAD_ID" \
+            -F document=@"${{ steps.apk.outputs.file }}" \
+            -F caption="Nadeko Player ${{ steps.apk.outputs.short }}
+          ${FIRST_LINE}" \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument"
+
       - uses: actions/upload-artifact@v4
         with:
           name: NadekoPlayer
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.apk.outputs.file }}
