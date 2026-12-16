@@ -129,6 +129,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.graphics.Shape
 import com.dre698.nadeko.player.playback.QueueEntry
