@@ -315,8 +315,8 @@ private fun LyricLineItem(
                     ),
             )
             val bg = line.background
-            if (bg != null && bg.text.isNotBlank()) {
-                val bgOverlay = active && bg.words != null
+            if (active && bg != null && bg.text.isNotBlank()) {
+                val bgOverlay = bg.words != null
                 var bgLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     text = bg.text,
