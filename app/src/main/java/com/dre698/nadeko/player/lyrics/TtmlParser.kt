@@ -183,7 +183,12 @@ object TtmlParser {
         if (time < 0) return null
         val line = builder.build(time)
         if (line.text.isEmpty()) return null
-        val bg = if (bgBuilder.hasWords()) bgBuilder.build(maxOf(bgBuilder.firstStart(), 0L)).takeIf { it.text.isNotEmpty() } else null
+        val bg = if (bgBuilder.hasWords()) {
+            bgBuilder.build(maxOf(bgBuilder.firstStart(), 0L)).takeIf { it.text.isNotEmpty() }?.let { raw ->
+                // Ad-libs are shown in parentheses; shift word offsets by 1 for the added "(".
+                raw.copy(text = "(${raw.text})", words = raw.words?.map { it.copy(from = it.from + 1, to = it.to + 1) })
+            }
+        } else null
         return Para(
             key = key,
             agent = agent,
