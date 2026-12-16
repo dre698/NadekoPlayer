@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.dre698.nadeko.player.yt.StreamResolver
@@ -20,7 +21,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+        val dataSource = ResolvingDataSource.Factory(
+            DefaultDataSource.Factory(
+                this,
+                DefaultHttpDataSource.Factory().setUserAgent(StreamResolver.VR_UA).setAllowCrossProtocolRedirects(true),
+            )
+        ) { spec ->
             if (spec.uri.scheme == "ytm") {
                 val id = spec.uri.lastPathSegment ?: throw java.io.IOException("bad ytm uri")
                 spec.withUri(Uri.parse(StreamResolver.resolve(id)))

@@ -182,15 +182,28 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         play(songs, songs.indices.random())
     }
 
-    fun togglePlay() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
+    /** After a failed stream the player sits in IDLE; skipping must re-prepare it or nothing plays. */
+    private fun Player.resume() {
+        if (playbackState == Player.STATE_IDLE) prepare()
+        play()
+    }
 
-    fun next() = withController { it.seekToNextMediaItem() }
+    fun togglePlay() = withController { c -> if (c.isPlaying) c.pause() else c.resume() }
+
+    fun next() = withController {
+        it.seekToNextMediaItem()
+        it.resume()
+    }
 
     /** Always goes to the previous track, unlike [previous] which first restarts the current one. */
-    fun skipPrevious() = withController { it.seekToPreviousMediaItem() }
+    fun skipPrevious() = withController {
+        it.seekToPreviousMediaItem()
+        it.resume()
+    }
 
     fun previous() = withController { c ->
         if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
+        c.resume()
     }
 
     fun seekTo(ms: Long) = withController {
@@ -200,7 +213,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     fun skipTo(index: Int) = withController {
         it.seekToDefaultPosition(index)
-        it.play()
+        it.resume()
     }
 
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
