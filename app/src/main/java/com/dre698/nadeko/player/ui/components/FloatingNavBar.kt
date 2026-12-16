@@ -99,7 +99,7 @@ fun FloatingNavBar(
         )
     }
 
-    val topCorner by animateDpAsState(if (attached) 10.dp else 32.dp, label = "navTopCorner")
+    val topCorner by animateDpAsState(if (attached) 0.dp else 32.dp, label = "navTopCorner")
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),

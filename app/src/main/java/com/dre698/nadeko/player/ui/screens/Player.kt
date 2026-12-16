@@ -167,8 +167,8 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
                     scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
                 },
             ),
-        // Small bottom corners: the nav bar docks right underneath.
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
+        // Square bottom corners: the nav bar docks flush underneath.
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
         color = scheme.secondaryContainer,
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
@@ -454,7 +454,7 @@ fun FullPlayer(
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ToggleSegment(shuffle, controller::toggleShuffle) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
+                    ToggleSegment(shuffle, controller::toggleShuffle, outer = true) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
                     ToggleSegment(repeat != Player.REPEAT_MODE_OFF, controller::cycleRepeat) {
                         Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat"))
                     }
@@ -469,7 +469,7 @@ fun FullPlayer(
                         val synced = vid != null && loggedIn
                         LaunchedEffect(synced) { if (synced) runCatching { app.yt.ensureLiked() } }
                         val favorite = if (vid != null && synced) vid in liked else localFav
-                        ToggleSegment(favorite, {
+                        ToggleSegment(favorite, onClick = {
                             val target = !favorite
                             val flipLocal = localFav != target
                             if (flipLocal) app.playlists.toggleFavorite(s.id, tr("Favorites"))
@@ -479,7 +479,7 @@ fun FullPlayer(
                                     Toast.makeText(context, tr("Couldn't update the like on YouTube Music"), Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }) {
+                        }, outer = true) {
                             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, tr("Favorite"))
                         }
                     }
@@ -548,7 +548,7 @@ private fun Modifier.edgeFade(top: () -> Int, bottom: () -> Int): Modifier =
         }
 
 @Composable
-private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, outer: Boolean = false, icon: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     MorphIconButton(
         onClick = onClick,
@@ -556,7 +556,7 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @
         content = if (active) scheme.onSecondary else scheme.onSurface,
         modifier = Modifier.weight(1f),
         height = 56.dp,
-        restCorner = if (active) 28.dp else 14.dp,
+        restCorner = if (active || outer) 28.dp else 14.dp,
         icon = icon,
     )
 }
