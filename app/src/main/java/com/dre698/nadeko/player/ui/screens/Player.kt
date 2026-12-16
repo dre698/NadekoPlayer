@@ -750,7 +750,7 @@ private fun LyricsBlock(
 @Composable
 private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr("Go to artist"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             artists.forEachIndexed { i, name ->
@@ -786,7 +786,7 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     val controller = LocalContext.current.nadeko.controller
     val queue by controller.queue.collectAsStateWithLifecycle()
     val index by controller.queueIndex.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding()) {
         Text(tr("Queue"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         val state = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
         LazyColumn(state = state) {
