@@ -43,6 +43,7 @@ class MediaRepository(private val context: Context, private val settings: AppSet
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000"
         context.contentResolver.query(collection, projection, selection, null, null)?.use { c ->
@@ -54,6 +55,7 @@ class MediaRepository(private val context: Context, private val settings: AppSet
             val iDuration = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val title = c.getString(iTitle).orUnknown("Unknown title")
@@ -69,6 +71,7 @@ class MediaRepository(private val context: Context, private val settings: AppSet
                     path = c.getString(iData),
                     trackNo = c.getInt(iTrack) % 1000,
                     artists = artistsOf(artist, title),
+                    addedAt = c.getLong(iAdded),
                 )
             }
         }

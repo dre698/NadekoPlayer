@@ -34,6 +34,8 @@ import com.dre698.nadeko.player.ui.screens.YtPlaylistScreen
 import com.dre698.nadeko.player.ui.screens.YtTab
 import kotlinx.coroutines.launch
 import android.widget.Toast
+import com.dre698.nadeko.player.data.SortSpec
+import com.dre698.nadeko.player.data.Sorts
 import androidx.compose.runtime.produceState
 import com.dre698.nadeko.player.yt.YtPlaylist
 import kotlin.coroutines.cancellation.CancellationException
@@ -274,6 +276,20 @@ private fun MainContent() {
     }
     val songsById = remember(songs) { songs.associateBy { it.id } }
 
+    // Each library tab keeps its own order, saved across launches.
+    val songSortRaw by app.settings.songSort.flow.collectAsStateWithLifecycle()
+    val albumSortRaw by app.settings.albumSort.flow.collectAsStateWithLifecycle()
+    val artistSortRaw by app.settings.artistSort.flow.collectAsStateWithLifecycle()
+    val playlistSortRaw by app.settings.playlistSort.flow.collectAsStateWithLifecycle()
+    val songSort = SortSpec.parse(songSortRaw, Sorts.songs)
+    val albumSort = SortSpec.parse(albumSortRaw, Sorts.albums)
+    val artistSort = SortSpec.parse(artistSortRaw, Sorts.artists)
+    val playlistSort = SortSpec.parse(playlistSortRaw, Sorts.playlists)
+    val sortedSongs = remember(songs, songSortRaw) { Sorts.sortSongs(songs, songSort) }
+    val sortedAlbums = remember(albums, albumSortRaw) { Sorts.sortAlbums(albums, albumSort) }
+    val sortedArtists = remember(artists, artistSortRaw) { Sorts.sortArtists(artists, artistSort) }
+    val sortedPlaylists = remember(playlists, playlistSortRaw) { Sorts.sortPlaylists(playlists, playlistSort) }
+
     val actions = remember(app) {
         LibraryActions(
             onPlay = { list, i -> app.controller.play(list, i) },
@@ -332,11 +348,25 @@ private fun MainContent() {
                         onRemove = { s -> p?.let { app.playlists.removeSong(it.id, s.id) } },
                     )
                 }
-                shownTab == 0 -> SongsTab(songs, current?.id, playing, actions, bottomPadding)
-                shownTab == 1 -> AlbumsTab(albums, bottomPadding) { detail = Detail.OfAlbum(it.id) }
-                shownTab == 2 -> ArtistsTab(artists, bottomPadding) { detail = Detail.OfArtist(it.name) }
+                shownTab == 0 -> SongsTab(
+                    sortedSongs, current?.id, playing, actions, bottomPadding,
+                    sort = songSort,
+                    onSort = { app.settings.songSort.set(it.encode()) },
+                )
+                shownTab == 1 -> AlbumsTab(
+                    sortedAlbums, bottomPadding,
+                    sort = albumSort,
+                    onSort = { app.settings.albumSort.set(it.encode()) },
+                ) { detail = Detail.OfAlbum(it.id) }
+                shownTab == 2 -> ArtistsTab(
+                    sortedArtists, bottomPadding,
+                    sort = artistSort,
+                    onSort = { app.settings.artistSort.set(it.encode()) },
+                ) { detail = Detail.OfArtist(it.name) }
                 shownTab == 3 -> PlaylistsTab(
-                    playlists = playlists,
+                    playlists = sortedPlaylists,
+                    sort = playlistSort,
+                    onSort = { app.settings.playlistSort.set(it.encode()) },
                     bottomPadding = bottomPadding,
                     onOpen = { detail = Detail.OfPlaylist(it.id) },
                     onCreate = { app.playlists.create(it) },

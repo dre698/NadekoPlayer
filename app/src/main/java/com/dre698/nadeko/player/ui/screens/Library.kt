@@ -39,6 +39,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import com.dre698.nadeko.player.data.PlaylistStore
+import com.dre698.nadeko.player.data.SortSpec
+import com.dre698.nadeko.player.data.Sorts
+import com.dre698.nadeko.player.ui.components.FastScrollLazyColumn
+import com.dre698.nadeko.player.ui.components.FastScrollLazyGrid
+import com.dre698.nadeko.player.ui.components.SortButton
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -118,12 +123,18 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Scroll bar bubble that shows the first letter of the text at an item index. */
+private fun letterLabel(text: (Int) -> String?): (Int) -> String? = { i -> text(i)?.let { Sorts.letterOf(it) } }
+
 /** Big title with a count underneath, the same header the Songs tab uses. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun ScreenHeader(title: String, subtitle: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing?.invoke()
     }
 }
 
@@ -194,8 +205,17 @@ fun SongList(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     onRemove: ((Song) -> Unit)? = null,
+    /** Text for the scroll bar bubble of a song, or null to show its position instead. */
+    label: ((Song) -> String?)? = null,
 ) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+    val headerItems = if (header != null) 1 else 0
+    FastScrollLazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = bottomPadding),
+        bottomInset = bottomPadding,
+        headerItems = headerItems,
+        label = label?.let { f -> { i: Int -> songs.getOrNull(i - headerItems)?.let(f) } },
+    ) {
         if (header != null) item { header() }
         itemsIndexed(songs, key = { _, s -> s.id }) { i, song ->
             SongRow(
@@ -218,6 +238,8 @@ fun SongsTab(
     isPlaying: Boolean,
     actions: LibraryActions,
     bottomPadding: Dp,
+    sort: SortSpec,
+    onSort: (SortSpec) -> Unit,
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -234,6 +256,7 @@ fun SongsTab(
         isPlaying = isPlaying,
         actions = actions,
         bottomPadding = bottomPadding,
+        label = Sorts.songLabeler(sort.key),
         header = {
             Column {
                 if (searching) {
@@ -267,6 +290,8 @@ fun SongsTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        SortButton(Sorts.songs, sort, onSort)
+                        Spacer(Modifier.width(8.dp))
                         FilledTonalIconButton(onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.Search, tr("Search"))
                         }
@@ -299,14 +324,21 @@ fun SongsTab(
 }
 
 @Composable
-fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
+fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, onOpen: (Album) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Albums"), "${albums.size} ${tr("albums")}")
-        LazyVerticalGrid(
+        ScreenHeader(tr("Albums"), "${albums.size} ${tr("albums")}", trailing = { SortButton(Sorts.albums, sort, onSort) })
+        FastScrollLazyGrid(
             columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            bottomInset = bottomPadding,
+            label = when (sort.key) {
+                "name" -> letterLabel { albums.getOrNull(it)?.name }
+                "artist" -> letterLabel { albums.getOrNull(it)?.artist }
+                else -> null
+            },
         ) {
             items(albums, key = { it.id }) { album ->
                 Column(
@@ -334,10 +366,15 @@ fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
 }
 
 @Composable
-fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Unit) {
+fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, onOpen: (Artist) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Artists"), "${artists.size} ${tr("artists")}")
-        LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
+        ScreenHeader(tr("Artists"), "${artists.size} ${tr("artists")}", trailing = { SortButton(Sorts.artists, sort, onSort) })
+        FastScrollLazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            bottomInset = bottomPadding,
+            label = if (sort.key == "name") letterLabel { artists.getOrNull(it)?.name } else null,
+        ) {
             itemsIndexed(artists, key = { _, a -> a.name }) { i, artist ->
                 Row(
                     Modifier
@@ -372,17 +409,19 @@ fun PlaylistsTab(
     onOpen: (Playlist) -> Unit,
     onCreate: (String) -> Unit,
     onDelete: (Playlist) -> Unit,
+    sort: SortSpec,
+    onSort: (SortSpec) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}")
+        ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}", trailing = { SortButton(Sorts.playlists, sort, onSort) })
         FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 12.dp).height(56.dp)) {
             Icon(Icons.Rounded.Add, null)
             Spacer(Modifier.width(8.dp))
             Text(tr("New playlist"))
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
+        FastScrollLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding), bottomInset = bottomPadding) {
             itemsIndexed(playlists, key = { _, p -> p.id }) { i, p ->
                 var menu by remember { mutableStateOf(false) }
                 Row(

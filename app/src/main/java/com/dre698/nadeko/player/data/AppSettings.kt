@@ -75,6 +75,12 @@ class AppSettings(context: Context) {
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val albumTheme = BoolPref(prefs, "album_theme", true)
 
+    /** List order per library tab, as "key:asc" / "key:desc" (see Sorts). */
+    val songSort = StringPref(prefs, "sort_songs", "title:asc")
+    val albumSort = StringPref(prefs, "sort_albums", "name:asc")
+    val artistSort = StringPref(prefs, "sort_artists", "name:asc")
+    val playlistSort = StringPref(prefs, "sort_playlists", "created:asc")
+
     val fetchOnline = BoolPref(prefs, "fetch_online", true)
     val preferTtml = BoolPref(prefs, "prefer_ttml", true)
     val showTranslation = BoolPref(prefs, "show_translation", true)
