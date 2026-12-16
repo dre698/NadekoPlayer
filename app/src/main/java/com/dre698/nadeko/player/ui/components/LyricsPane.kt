@@ -323,8 +323,16 @@ private fun LyricLineItem(
             if (bg != null && bg.text.isNotBlank()) {
                 val bgOverlay = bg.words != null
                 var bgLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                // An ad-lib can keep singing after the main line is done, so it stays on screen
+                // until its own last word ends (like Apple Music), not just while the line is active.
+                val bgEnd = bg.words?.lastOrNull()?.end
+                val adlibVisible = when {
+                    role == LineRole.Future -> false
+                    bgEnd != null -> frame.longValue < bgEnd
+                    else -> active
+                }
                 AnimatedVisibility(
-                    visible = active,
+                    visible = adlibVisible,
                     enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.85f, animationSpec = tween(260)),
                     exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180)),
                 ) {
