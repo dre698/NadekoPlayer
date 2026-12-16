@@ -140,26 +140,63 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
         }
 
         Section(tr("AI translation")) {
-            val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(
-                    tr("Lyrics are translated with Google Translate. Add an API key to use AI instead, from the next song."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible").forEach { (code, name) ->
-                        FilterChip(selected = provider == code, onClick = { settings.aiProvider.set(code) }, label = { Text(name) })
+            val useAi by settings.useAiTranslation.flow.collectAsStateWithLifecycle()
+            SwitchRow(tr("Translate with AI"), tr("Off: lyrics are translated with Google Translate"), settings.useAiTranslation)
+            if (useAi) {
+                val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
+                val model by settings.aiModel.flow.collectAsStateWithLifecycle()
+                val key by settings.aiApiKey.flow.collectAsStateWithLifecycle()
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible").forEach { (code, name) ->
+                            FilterChip(
+                                selected = provider == code,
+                                onClick = {
+                                    // A model name of one provider means nothing to the other.
+                                    if (provider != code) settings.aiModel.set("")
+                                    settings.aiProvider.set(code)
+                                },
+                                label = { Text(name) },
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.padding(top = 8.dp))
-                PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
-                Spacer(Modifier.padding(top = 8.dp))
-                PrefTextField(tr("Model (optional)"), settings.aiModel)
-                if (provider == "openai") {
                     Spacer(Modifier.padding(top = 8.dp))
-                    PrefTextField("Base URL", settings.aiBaseUrl)
+                    PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
+                    if (key.isBlank()) {
+                        Text(
+                            tr("Without an API key Google Translate is still used."),
+                            modifier = Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (provider != "openai") {
+                        Spacer(Modifier.padding(top = 8.dp))
+                        Text(tr("Gemini model"), fontWeight = FontWeight.SemiBold)
+                        listOf(
+                            "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
+                            "gemini-3.8-flash" to "3.8 Flash",
+                            "gemini-4-hydrogen" to "4 Hydrogen",
+                            "gemini-4-neon" to "4 Neon",
+                            "gemini-4-carbon" to "4 Carbon",
+                        ).chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { (id, name) ->
+                                    FilterChip(
+                                        selected = model.ifBlank { "gemini-3.5-flash-lite" } == id,
+                                        onClick = { settings.aiModel.set(id) },
+                                        label = { Text(name) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.padding(top = 8.dp))
+                    PrefTextField(tr("Model (optional)"), settings.aiModel)
+                    if (provider == "openai") {
+                        Spacer(Modifier.padding(top = 8.dp))
+                        PrefTextField("Base URL", settings.aiBaseUrl)
+                    }
                 }
             }
         }

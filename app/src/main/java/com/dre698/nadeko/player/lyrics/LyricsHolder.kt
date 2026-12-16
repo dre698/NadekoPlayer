@@ -27,6 +27,10 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
     private val _offsetMs = MutableStateFlow(0)
     val offsetMs: StateFlow<Int> = _offsetMs
 
+    /** Who made the translation on screen; null when it came with the lyrics or there is none. */
+    private val _translator = MutableStateFlow<String?>(null)
+    val translator: StateFlow<String?> = _translator
+
     private var songId = -1L
     private var job: Job? = null
     private var romanJob: Job? = null
@@ -101,6 +105,7 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
     }
 
     init {
+        scope.launch { settings.useAiTranslation.flow.drop(1).collect { reenrich() } }
         // Switching the app language, or turning translation on, redoes the translation of the open lyrics.
         scope.launch { settings.language.flow.drop(1).collect { reenrich() } }
         scope.launch { settings.showTranslation.flow.drop(1).collect { if (it) reenrich() } }
@@ -130,19 +135,21 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
             return
         }
         val lang = settings.language.flow.value
-        if (!wantsTranslation(lyrics, lang)) {
+        // A translation made by another engine than the selected one may be redone.
+        val base = if (_translator.value != null && _translator.value != repo.engineLabel()) stripGenerated(lyrics) else lyrics
+        if (!wantsTranslation(base, lang)) {
             onMessage(tr("Lyrics are already translated"))
             return
         }
         onMessage(tr("Translating lyrics…"))
         transJob?.cancel()
         transJob = scope.launch {
-            when (val r = repo.translateOnline(song, lyrics, lang)) {
+            when (val r = repo.translateOnline(song, base, lang)) {
                 is LyricsRepository.TranslateResult.Done -> {
-                    applyTranslation(song, lyrics.lines.size, r.lines)
+                    applyTranslation(song, base.lines.size, r.lines, r.engine)
                     onMessage(
                         if (r.note != null) tr("AI translation failed, used Google Translate") + ": " + r.note
-                        else tr("Lyrics translated")
+                        else tr("Lyrics translated") + " (" + r.engine + ")"
                     )
                 }
                 LyricsRepository.TranslateResult.SameLanguage -> onMessage(tr("Lyrics are already in the app language"))
@@ -151,7 +158,12 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
         }
     }
 
-    private fun applyTranslation(song: Song, size: Int, found: Map<Int, String>) {
+    private fun stripGenerated(lyrics: Lyrics) = lyrics.mapLines { _, l ->
+        if (l.translationGenerated) l.copy(translation = null, translationGenerated = false) else l
+    }
+
+    private fun applyTranslation(song: Song, size: Int, found: Map<Int, String>, engine: String) {
+        if (songId == song.id) _translator.value = engine
         _state.update { cur ->
             if (songId != song.id || cur !is LyricsUi.Ready || cur.lyrics.lines.size != size) cur
             else LyricsUi.Ready(cur.lyrics.mapLines { i, l ->
@@ -162,9 +174,8 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
 
     private fun setReady(song: Song, lyrics: Lyrics) {
         lastSong = song
-        val base = lyrics.mapLines { _, l ->
-            if (l.translationGenerated) l.copy(translation = null, translationGenerated = false) else l
-        }
+        val base = stripGenerated(lyrics)
+        _translator.value = null
         _state.value = LyricsUi.Ready(base)
         romanJob?.cancel()
         transJob?.cancel()
@@ -173,12 +184,15 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
             val lang = settings.language.flow.value
             val saved = repo.cachedTranslation(song, base, lang)
             if (saved != null) {
-                applyTranslation(song, base.lines.size, saved)
+                applyTranslation(song, base.lines.size, saved, repo.engineLabel())
                 return@launch
             }
             if (settings.fetchOnline.flow.value && settings.showTranslation.flow.value && wantsTranslation(base, lang)) {
                 val r = repo.translateOnline(song, base, lang)
-                if (r is LyricsRepository.TranslateResult.Done) applyTranslation(song, base.lines.size, r.lines)
+                if (r is LyricsRepository.TranslateResult.Done) {
+                    val label = if (r.note != null) r.engine + " · " + tr("AI failed") else r.engine
+                    applyTranslation(song, base.lines.size, r.lines, label)
+                }
             }
         }
         if (settings.fetchOnline.flow.value && settings.onlineRomanization.flow.value &&

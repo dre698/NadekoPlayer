@@ -125,7 +125,10 @@ fun LyricsOptionsSheet(
             }
 
             SectionLabel(tr("Display"))
-            if (lyrics?.hasTranslation == true) ToggleRow(tr("Translation"), null, settings.showTranslation)
+            if (lyrics?.hasTranslation == true) {
+                val translator by app.lyrics.translator.collectAsStateWithLifecycle()
+                ToggleRow(tr("Translation"), translator ?: tr("From the lyrics source"), settings.showTranslation)
+            }
             if (lyrics?.hasRomanization == true) ToggleRow(tr("Romanization"), null, settings.showRomanization)
             ToggleRow(tr("Blur inactive lines"), null, settings.blurLyrics)
             ToggleRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)

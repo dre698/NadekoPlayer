@@ -160,12 +160,18 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
 
     sealed interface TranslateResult {
         /** [note] is set when the AI translator failed and Google Translate was used instead. */
-        class Done(val lines: Map<Int, String>, val note: String? = null) : TranslateResult
+        class Done(val lines: Map<Int, String>, val engine: String, val note: String? = null) : TranslateResult
         data object SameLanguage : TranslateResult
         data object Failed : TranslateResult
     }
 
     private fun aiConfig(): AiConfig? = AiConfig.from(settings)
+
+    /** Name of the translator the settings currently select, as shown to the user. */
+    internal fun engineLabel(ai: AiConfig? = aiConfig()): String = if (ai != null) "AI · ${ai.model}" else GOOGLE
+
+    /** Cache tag per engine and model, so a saved translation is never credited to another one. */
+    private fun cacheTag(ai: AiConfig?) = if (ai != null) "ai_" + ai.model.replace(Regex("[^A-Za-z0-9._-]"), "_") else "g"
 
     private fun transFile(song: Song, lang: String, tag: String) = File(transDir, "${song.id}_${lang}_$tag.json")
 
@@ -182,15 +188,15 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
     }
 
-    private fun collect(known: Map<String, String>, lyrics: Lyrics, idx: List<Int>): TranslateResult {
+    private fun collect(known: Map<String, String>, lyrics: Lyrics, idx: List<Int>, engine: String): TranslateResult {
         val out = HashMap<Int, String>()
         for (i in idx) known[lyrics.lines[i].text]?.takeIf { it.isNotBlank() }?.let { out[i] = it }
-        return if (out.isEmpty()) TranslateResult.SameLanguage else TranslateResult.Done(out)
+        return if (out.isEmpty()) TranslateResult.SameLanguage else TranslateResult.Done(out, engine)
     }
 
     /** Translation saved earlier for [song] by the engine now in use, by line index; no network. */
     suspend fun cachedTranslation(song: Song, lyrics: Lyrics, lang: String): Map<Int, String>? = withContext(Dispatchers.IO) {
-        val known = readKnown(transFile(song, lang, if (aiConfig() != null) "ai" else "g"))
+        val known = readKnown(transFile(song, lang, cacheTag(aiConfig())))
         if (known.isEmpty() || SAME_LANGUAGE in known) return@withContext null
         val out = HashMap<Int, String>()
         lyrics.lines.forEachIndexed { i, l -> known[l.text]?.takeIf { it.isNotBlank() }?.let { out[i] = it } }
@@ -218,11 +224,11 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
             }
         }
         val r = viaGoogle(song, lyrics, idx, lang)
-        if (note != null && r is TranslateResult.Done) TranslateResult.Done(r.lines, note) else r
+        if (note != null && r is TranslateResult.Done) TranslateResult.Done(r.lines, r.engine, note) else r
     }
 
     private fun viaAi(song: Song, lyrics: Lyrics, idx: List<Int>, lang: String, ai: AiConfig): TranslateResult {
-        val file = transFile(song, lang, "ai")
+        val file = transFile(song, lang, cacheTag(ai))
         val known = readKnown(file)
         if (SAME_LANGUAGE in known) return TranslateResult.SameLanguage
         val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
@@ -235,11 +241,11 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
             missing.forEachIndexed { i, t -> known[t] = out[i].takeUnless { it.equals(t, ignoreCase = true) }.orEmpty() }
             saveKnown(file, known)
         }
-        return collect(known, lyrics, idx)
+        return collect(known, lyrics, idx, engineLabel(ai))
     }
 
     private suspend fun viaGoogle(song: Song, lyrics: Lyrics, idx: List<Int>, lang: String): TranslateResult {
-        val file = transFile(song, lang, "g")
+        val file = transFile(song, lang, cacheTag(null))
         val known = readKnown(file)
         if (SAME_LANGUAGE in known) return TranslateResult.SameLanguage
         if (known.isEmpty()) {
@@ -267,7 +273,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
             }
             saveKnown(file, known)
         }
-        return collect(known, lyrics, idx)
+        return collect(known, lyrics, idx, GOOGLE)
     }
 
     // ---- local sources -----------------------------------------------------------------
@@ -385,6 +391,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         private val EXTS = listOf("ttml", "lrc", "txt")
         private const val LATE_LYRICS_SECONDS = 20
         private const val RESOLVE_TIMEOUT_MS = 12_000L
+        const val GOOGLE = "Google Translate"
         private const val SAME_LANGUAGE = "\u0000same"
         private const val NEGATIVE_TTL_MS = 7L * 24 * 3600 * 1000
 

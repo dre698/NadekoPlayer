@@ -8,15 +8,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-/** Settings of the optional AI translator. Without an API key there is no config and Google Translate is used. */
+/** Settings of the optional AI translator. With the toggle off or no API key there is no config and Google Translate is used. */
 internal class AiConfig(val provider: String, val key: String, val model: String, val baseUrl: String) {
     companion object {
         fun from(s: AppSettings): AiConfig? {
+            if (!s.useAiTranslation.flow.value) return null
             val key = s.aiApiKey.flow.value.trim()
             if (key.isEmpty()) return null
             val provider = s.aiProvider.flow.value
             val model = s.aiModel.flow.value.trim()
-                .ifEmpty { if (provider == "openai") "gpt-4o-mini" else "gemini-2.5-flash" }
+                .ifEmpty { if (provider == "openai") "gpt-4o-mini" else "gemini-3.5-flash-lite" }
             val base = s.aiBaseUrl.flow.value.trim().ifEmpty { "https://api.openai.com/v1" }
             return AiConfig(provider, key, model, base)
         }
@@ -25,8 +26,7 @@ internal class AiConfig(val provider: String, val key: String, val model: String
 
 /**
  * Translates lyrics with an LLM. The prompt follows the reference player's: translate into the app
- * language, never merge/split/drop lines, answer ALREADY_IN_TARGET_LANGUAGE when nothing is to do, low
- * temperature. Lines travel as a JSON array so every answer maps back to its line.
+ * language, never merge/split/drop lines, answer ALREADY_IN_TARGET_LANGUAGE when nothing is to do. Lines travel as a JSON array so every answer maps back to its line.
  */
 internal object AiTranslator {
     private const val SAME = "ALREADY_IN_TARGET_LANGUAGE"
@@ -85,7 +85,6 @@ ${JSONArray(lines)}
         val body = if (gemini) {
             JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-                .put("generationConfig", JSONObject().put("temperature", 0.1))
         } else {
             JSONObject()
                 .put("model", cfg.model)

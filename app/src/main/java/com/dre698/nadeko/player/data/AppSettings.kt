@@ -65,7 +65,8 @@ class AppSettings(context: Context) {
         com.dre698.nadeko.player.i18n.I18n.defaultFor(java.util.Locale.getDefault().language),
     )
 
-    /** Optional AI translation: with an API key lyrics are translated by it instead of Google Translate. */
+    /** Lyrics are translated by Google Translate unless this is on and an API key is set. */
+    val useAiTranslation = BoolPref(prefs, "use_ai_translation", false)
     val aiProvider = StringPref(prefs, "ai_provider", "gemini")
     val aiApiKey = StringPref(prefs, "ai_api_key", "")
     val aiModel = StringPref(prefs, "ai_model", "")
