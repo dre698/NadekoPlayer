@@ -5,6 +5,7 @@ import android.content.Context
 import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.MediaRepository
+import com.dre698.nadeko.player.data.PlayHistory
 import com.dre698.nadeko.player.i18n.I18n
 import com.dre698.nadeko.player.data.PlaylistStore
 import com.dre698.nadeko.player.lyrics.LyricsHolder
@@ -16,7 +17,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 class NadekoApp : Application() {
@@ -35,6 +38,8 @@ class NadekoApp : Application() {
         private set
     lateinit var yt: YtRepo
         private set
+    lateinit var history: PlayHistory
+        private set
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
@@ -46,6 +51,13 @@ class NadekoApp : Application() {
         lyrics = LyricsHolder(this, scope, settings)
         yt = YtRepo(this, controller)
         controller.addToLibrary(yt.remote.all())
+        history = PlayHistory(this)
+        scope.launch {
+            combine(controller.currentSong, controller.isPlaying) { song, playing -> if (playing) song?.id else null }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { history.record(it) }
+        }
 
         I18n.lang = settings.language.flow.value
         scope.launch { settings.language.flow.collect { I18n.lang = it } }

@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 data class YtPlaylist(val id: String, val title: String, val subtitle: String, val thumb: String?)
 
@@ -52,7 +53,39 @@ class YtClient(private val auth: YtAuth) {
         out
     }
 
+    /** The home feed, optionally filtered by a mood chip. Works signed out too. */
+    suspend fun home(params: String? = null): HomeFeed = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("browseId", "FEmusic_home")
+        params?.let { body.put("params", it) }
+        val root = browse(body)
+        val chips = root.findAll("chipCloudChipRenderer").mapNotNull { c ->
+            val p = c.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")?.optString("params").orEmpty()
+            val title = c.runsText("text")
+            if (p.isEmpty() || title.isEmpty()) null else HomeChip(title, p)
+        }
+        HomeFeed(chips, parseSections(root), sectionToken(root))
+    }
+
+    suspend fun homeMore(token: String): HomeFeed = withContext(Dispatchers.IO) {
+        // The token arrives already URL-encoded.
+        val root = post("browse", JSONObject().put("browseId", "FEmusic_home"), "&ctoken=$token&continuation=$token&type=next")
+        HomeFeed(emptyList(), parseSections(root), sectionToken(root))
+    }
+
+    /** Songs that follow [videoId] in its YouTube Music radio, without [videoId] itself. */
+    suspend fun radio(videoId: String): List<Song> = withContext(Dispatchers.IO) {
+        parsePanel(post("next", JSONObject().put("videoId", videoId).put("playlistId", "RDAMVM$videoId").put("isAudioOnly", true)))
+            .filter { it.videoId != videoId }
+    }
+
     suspend fun playlistSongs(playlistId: String): YtTracks = withContext(Dispatchers.IO) {
+        // Mixes have no browse page; their tracks only come from the watch queue.
+        if (playlistId.startsWith("RD")) {
+            val songs = parsePanel(post("next", JSONObject().put("playlistId", playlistId).put("isAudioOnly", true)))
+            return@withContext YtTracks(songs, 0, 0)
+        }
+        // Albums opened from the feed carry a page id; the track list lives in the matching playlist.
+        val playlistId = if (playlistId.startsWith("MPRE")) albumPlaylist(playlistId) else playlistId
         val out = ArrayList<Song>()
         val skipped = Skipped()
         var root = browse(JSONObject().put("browseId", "VL$playlistId"))
@@ -73,6 +106,88 @@ class YtClient(private val auth: YtAuth) {
     }
 
     // ---- parsing ------------------------------------------------------------------------
+
+    private fun albumPlaylist(browseId: String): String {
+        val root = browse(JSONObject().put("browseId", browseId))
+        return (root.findAll("watchPlaylistEndpoint") + root.findAll("watchEndpoint"))
+            .map { it.optString("playlistId") }.firstOrNull { it.startsWith("OLAK") }
+            ?: throw java.io.IOException("Album has no track list")
+    }
+
+    /** Token for the next batch of home sections (not one belonging to a single shelf). */
+    private fun sectionToken(root: JSONObject): String? =
+        (root.findAll("sectionListRenderer") + root.findAll("sectionListContinuation")).firstNotNullOfOrNull { list ->
+            list.optJSONArray("continuations")?.optJSONObject(0)?.optJSONObject("nextContinuationData")
+                ?.optString("continuation")?.takeIf { it.isNotEmpty() }
+        }
+
+    private fun parseSections(root: JSONObject): List<HomeSection> =
+        root.findAll("musicCarouselShelfRenderer").mapNotNull { shelf ->
+            val title = shelf.optJSONObject("header")?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")?.runsText("title").orEmpty()
+            val contents = shelf.optJSONArray("contents") ?: return@mapNotNull null
+            val items = (0 until contents.length()).mapNotNull { i ->
+                val o = contents.optJSONObject(i) ?: return@mapNotNull null
+                val card = o.optJSONObject("musicTwoRowItemRenderer")
+                if (card != null) {
+                    parseCard(card)
+                } else {
+                    val songs = ArrayList<Song>()
+                    parseSongs(o, songs)
+                    songs.firstOrNull()?.let { HomeItem.Track(it) }
+                }
+            }
+            if (title.isEmpty() || items.isEmpty()) null else HomeSection(title, items)
+        }
+
+    private fun parseCard(r: JSONObject): HomeItem? {
+        val title = r.runsText("title")
+        if (title.isEmpty()) return null
+        val thumb = r.optJSONObject("thumbnailRenderer")?.thumbnails()?.lastOrNull()?.let(::upscale)
+        val nav = r.optJSONObject("navigationEndpoint") ?: return null
+        val videoId = nav.optJSONObject("watchEndpoint")?.optString("videoId").orEmpty()
+        if (videoId.isNotEmpty()) {
+            val runs = r.optJSONObject("subtitle")?.optJSONArray("runs")
+            val sub = if (runs == null) emptyList() else List(runs.length()) { runs.getJSONObject(it) }
+            val artists = sub.filter { it.browseId().startsWith("UC") }.map { it.optString("text") }
+                .ifEmpty {
+                    sub.map { it.optString("text").trim() }
+                        .filter { it.isNotEmpty() && it != "Song" && it != "Video" && it != "•" }.take(1)
+                }
+            return HomeItem.Track(remoteSong(videoId, title, artists.ifEmpty { listOf("Unknown artist") }, "YouTube Music", 0L, thumb))
+        }
+        val browseId = nav.browseId()
+        // The play button of an album or playlist names the list that actually plays.
+        val playId = r.optJSONObject("thumbnailOverlay")?.findAll("watchPlaylistEndpoint")?.firstOrNull()?.optString("playlistId").orEmpty()
+        val id = when {
+            browseId.startsWith("VL") -> browseId.removePrefix("VL")
+            browseId.startsWith("MPRE") -> playId.ifEmpty { browseId }
+            browseId.isEmpty() -> nav.optJSONObject("watchPlaylistEndpoint")?.optString("playlistId").orEmpty()
+            else -> "" // artist pages and the like aren't supported
+        }
+        return if (id.isEmpty()) null else HomeItem.Collection(id, title, r.runsText("subtitle"), thumb)
+    }
+
+    private fun parsePanel(root: JSONObject): List<Song> {
+        // A wrapper also lists the video version of the same track; keep only the primary one.
+        root.findAll("playlistPanelVideoWrapperRenderer").forEach { it.remove("counterpart") }
+        val out = ArrayList<Song>()
+        for (r in root.findAll("playlistPanelVideoRenderer")) {
+            val videoId = r.optString("videoId")
+            val title = r.runsText("title")
+            if (videoId.isEmpty() || title.isEmpty() || out.any { it.videoId == videoId }) continue
+            val runs = r.optJSONObject("longBylineText")?.optJSONArray("runs")
+            val sub = if (runs == null) emptyList() else List(runs.length()) { runs.getJSONObject(it) }
+            val artists = sub.filter { it.browseId().startsWith("UC") }.map { it.optString("text") }
+                .ifEmpty { listOfNotNull(sub.firstOrNull()?.optString("text")?.takeIf { it.isNotBlank() }) }
+            val album = sub.firstOrNull { it.browseId().startsWith("MPRE") }?.optString("text").orEmpty()
+            val thumb = r.thumbnails().lastOrNull()?.let(::upscale)
+            out += remoteSong(
+                videoId, title, artists.ifEmpty { listOf("Unknown artist") }, album.ifEmpty { "YouTube Music" },
+                parseDuration(r.runsText("lengthText")), thumb,
+            )
+        }
+        return out
+    }
 
     private class Skipped(var unavailable: Int = 0, var duplicate: Int = 0)
 
@@ -246,16 +361,16 @@ class YtClient(private val auth: YtAuth) {
         bootstrapped = true
     }
 
-    private fun post(endpoint: String, extra: JSONObject): JSONObject {
+    private fun post(endpoint: String, extra: JSONObject, query: String = ""): JSONObject {
         bootstrap()
         val client = JSONObject()
             .put("clientName", "WEB_REMIX")
             .put("clientVersion", clientVersion)
             .put("hl", "en")
-            .put("gl", "US")
+            .put("gl", Locale.getDefault().country.takeIf { it.length == 2 } ?: "US")
         visitorData?.let { client.put("visitorData", it) }
         val body = JSONObject(extra.toString()).put("context", JSONObject().put("client", client))
-        val c = URL("$origin/youtubei/v1/$endpoint?prettyPrint=false&key=$apiKey").openConnection() as HttpURLConnection
+        val c = URL("$origin/youtubei/v1/$endpoint?prettyPrint=false&key=$apiKey$query").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
             c.doOutput = true

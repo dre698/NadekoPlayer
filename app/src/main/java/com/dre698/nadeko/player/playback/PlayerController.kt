@@ -242,6 +242,17 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** Extends a one-song queue with its radio, unless something else was queued meanwhile. */
+    fun appendRadio(seed: Song, more: List<Song>) = withController { c ->
+        if (more.isEmpty() || c.mediaItemCount != 1 || c.getMediaItemAt(0).mediaId != seed.id.toString()) return@withController
+        val ended = c.playbackState == Player.STATE_ENDED
+        c.addMediaItems(more.map { it.toMediaItem() })
+        if (ended) {
+            c.seekToNextMediaItem()
+            c.play()
+        }
+    }
+
     private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
         .setMediaId(id.toString())
         .setUri(uri)

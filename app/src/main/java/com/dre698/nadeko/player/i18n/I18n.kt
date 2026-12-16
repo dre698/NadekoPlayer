@@ -172,6 +172,16 @@ object I18n {
         "Look the lyrics up online once more" to "Cari lirik online sekali lagi",
         "Remove saved lyrics" to "Hapus lirik tersimpan",
         "Instrumental" to "Instrumental",
+        "Good morning" to "Selamat pagi",
+        "Good afternoon" to "Selamat siang",
+        "Good evening" to "Selamat malam",
+        "days in a row" to "hari berturut-turut",
+        "Keep going" to "Lanjutkan",
+        "Your go-tos" to "Andalanmu",
+        "Your playlists" to "Playlist-mu",
+        "Account" to "Akun",
+        "Refresh" to "Muat ulang",
+        "Couldn't load recommendations." to "Gagal memuat rekomendasi.",
     )
 }
 
