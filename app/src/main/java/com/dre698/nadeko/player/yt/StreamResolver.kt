@@ -137,13 +137,6 @@ object StreamResolver {
             c.setRequestProperty("User-Agent", spec.ua)
             c.setRequestProperty("X-YouTube-Client-Name", spec.id)
             c.setRequestProperty("X-YouTube-Client-Version", spec.version)
-            val a = auth
-            if (a != null && a.cookie.isNotEmpty() && spec.name != "ANDROID_VR") {
-                c.setRequestProperty("Cookie", a.cookie)
-                a.authorization("https://www.youtube.com")?.let { c.setRequestProperty("Authorization", it) }
-                c.setRequestProperty("X-Goog-AuthUser", "0")
-                c.setRequestProperty("Origin", "https://www.youtube.com")
-            }
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             if (code !in 200..299) {
