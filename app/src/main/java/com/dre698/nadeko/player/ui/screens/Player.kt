@@ -133,6 +133,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import com.dre698.nadeko.player.playback.QueueEntry
 import kotlin.math.abs
 import com.dre698.nadeko.player.i18n.tr
@@ -451,7 +452,7 @@ fun FullPlayer(
                         .fillMaxWidth()
                         .padding(bottom = 16.dp)
                         .clip(RoundedCornerShape(36.dp))
-                        .background(scheme.surfaceContainerLowest.copy(alpha = 0.7f))
+                        .background(scheme.onPrimary)
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -553,7 +554,8 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, positio
     val scheme = MaterialTheme.colorScheme
     MorphIconButton(
         onClick = onClick,
-        container = if (active) scheme.secondary else scheme.surfaceContainerHigh,
+        // Inactive segments are a lighter step of the group color, which matches the prev/next icons.
+        container = if (active) scheme.secondary else scheme.primary.copy(alpha = 0.16f).compositeOver(scheme.onPrimary),
         content = if (active) scheme.onSecondary else scheme.onSurface,
         modifier = Modifier.weight(1f),
         height = 56.dp,
