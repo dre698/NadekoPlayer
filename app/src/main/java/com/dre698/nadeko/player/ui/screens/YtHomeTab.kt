@@ -418,7 +418,7 @@ private fun MediaCard(title: String, subtitle: String, art: @Composable (Modifie
         art(Modifier.size(120.dp))
         Text(
             title,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -426,6 +426,8 @@ private fun MediaCard(title: String, subtitle: String, art: @Composable (Modifie
         )
         Text(
             subtitle,
+            // Keeps the first letter clear of the card's rounded bottom corner.
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 4.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
