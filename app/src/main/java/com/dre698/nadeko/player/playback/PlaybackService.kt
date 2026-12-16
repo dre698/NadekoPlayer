@@ -14,6 +14,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.dre698.nadeko.player.yt.StreamResolver
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.exoplayer.source.DefaultShuffleOrder
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -90,7 +92,7 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, WrappingNextPlayer(player)).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -109,5 +111,51 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+}
+
+/**
+ * ExoPlayer disables "next" on the last song of the (shuffled) order when repeat is off, so the button, the
+ * notification and headset keys silently do nothing even though the queue list still shows songs below the
+ * current one. This keeps "next" always available: at the end it reshuffles (or restarts the queue) and plays on.
+ */
+private class WrappingNextPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
+
+    override fun getAvailableCommands(): Player.Commands =
+        super.getAvailableCommands().buildUpon()
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .build()
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
+            command == Player.COMMAND_SEEK_TO_NEXT ||
+            super.isCommandAvailable(command)
+
+    override fun seekToNextMediaItem() {
+        if (!wrapToStart()) super.seekToNextMediaItem()
+    }
+
+    override fun seekToNext() {
+        if (!wrapToStart()) super.seekToNext()
+    }
+
+    /** Returns true when there was no next song and it jumped to a new start instead. */
+    private fun wrapToStart(): Boolean {
+        val count = exo.mediaItemCount
+        if (count == 0 || exo.hasNextMediaItem()) return false
+        val shuffle = exo.shuffleModeEnabled
+        if (shuffle && count > 1) exo.setShuffleOrder(DefaultShuffleOrder(count))
+        val timeline = exo.currentTimeline
+        var target = timeline.getFirstWindowIndex(shuffle)
+        if (target == C.INDEX_UNSET) target = 0
+        // A fresh shuffle can put the current song first; skip it so next never replays the same song.
+        if (target == exo.currentMediaItemIndex && count > 1) {
+            val after = timeline.getNextWindowIndex(target, Player.REPEAT_MODE_OFF, shuffle)
+            if (after != C.INDEX_UNSET) target = after
+        }
+        exo.seekToDefaultPosition(target)
+        exo.play()
+        return true
     }
 }

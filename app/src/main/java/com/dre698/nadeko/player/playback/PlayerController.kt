@@ -193,9 +193,15 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     fun togglePlay() = withController { c -> if (c.isPlaying) c.pause() else c.resume() }
 
-    fun next() = withController {
-        it.seekToNextMediaItem()
-        it.resume()
+    /** The service keeps "next" available at the end of the queue; the fallback covers an old or unavailable session. */
+    fun next() = withController { c ->
+        if (c.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)) {
+            c.seekToNextMediaItem()
+        } else if (c.mediaItemCount > 0) {
+            val first = c.currentTimeline.getFirstWindowIndex(c.shuffleModeEnabled)
+            c.seekToDefaultPosition(if (first == C.INDEX_UNSET) 0 else first)
+        }
+        c.resume()
     }
 
     /** Always goes to the previous track, unlike [previous] which first restarts the current one. */
