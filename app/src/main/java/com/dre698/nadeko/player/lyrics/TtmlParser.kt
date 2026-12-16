@@ -185,8 +185,13 @@ object TtmlParser {
         if (line.text.isEmpty()) return null
         val bg = if (bgBuilder.hasWords()) {
             bgBuilder.build(maxOf(bgBuilder.firstStart(), 0L)).takeIf { it.text.isNotEmpty() }?.let { raw ->
-                // Ad-libs are shown in parentheses; shift word offsets by 1 for the added "(".
-                raw.copy(text = "(${raw.text})", words = raw.words?.map { it.copy(from = it.from + 1, to = it.to + 1) })
+                // Ad-libs are shown in parentheses; some providers already include them in the
+                // source text, so only add our own pair when the text isn't wrapped already.
+                if (raw.text.startsWith("(") && raw.text.endsWith(")")) {
+                    raw
+                } else {
+                    raw.copy(text = "(${raw.text})", words = raw.words?.map { it.copy(from = it.from + 1, to = it.to + 1) })
+                }
             }
         } else null
         return Para(
