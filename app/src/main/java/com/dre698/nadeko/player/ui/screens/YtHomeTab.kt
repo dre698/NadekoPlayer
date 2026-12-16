@@ -87,7 +87,6 @@ fun YtTab(
     val app = LocalContext.current.nadeko
     val yt = app.yt
     val loggedIn by yt.auth.loggedIn.collectAsStateWithLifecycle()
-    val localSongs by app.repo.songs.collectAsStateWithLifecycle()
     val plays by app.history.plays.collectAsStateWithLifecycle()
     val streak by app.history.streak.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -129,8 +128,8 @@ fun YtTab(
         value = if (loggedIn) runCatching { yt.playlists() }.getOrDefault(emptyList()) else emptyList()
     }
 
-    // History holds ids only; look them up among local files and every YouTube song seen.
-    val byId = remember(localSongs, plays) { (localSongs + yt.remote.all()).associateBy { it.id } }
+    // History holds ids only. Look up YouTube songs alone so local files stay out of this tab.
+    val byId = remember(plays) { yt.remote.all().associateBy { it.id } }
     val recent = remember(byId, plays) { plays.mapNotNull { byId[it.id] } }
     val goTos = remember(byId, plays) {
         plays.filter { it.count > 1 }.sortedByDescending { it.count }.mapNotNull { byId[it.id] }.take(9)
