@@ -327,8 +327,11 @@ private fun LyricLineItem(
                 // An ad-lib can keep singing after the main line is done, so it stays on screen
                 // until its own last word ends (like Apple Music), not just while the line is active.
                 val bgEnd = bg.words?.lastOrNull()?.end
+                // ...but it only shows up once its own first word has started.
+                val bgStart = bg.words?.firstOrNull()?.start ?: bg.time
                 val adlibVisible = when {
                     role == LineRole.Future -> false
+                    frame.longValue < bgStart -> false
                     bgEnd != null -> frame.longValue < bgEnd
                     else -> active
                 }
