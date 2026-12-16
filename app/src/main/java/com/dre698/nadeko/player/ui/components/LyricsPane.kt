@@ -2,7 +2,12 @@ package com.dre698.nadeko.player.ui.components
 
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -315,38 +320,44 @@ private fun LyricLineItem(
                     ),
             )
             val bg = line.background
-            if (active && bg != null && bg.text.isNotBlank()) {
+            if (bg != null && bg.text.isNotBlank()) {
                 val bgOverlay = bg.words != null
                 var bgLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                Text(
-                    text = bg.text,
-                    color = if (bgOverlay) Color.Transparent else color.copy(alpha = color.alpha * 0.7f),
-                    fontSize = 20.sp * textScale,
-                    lineHeight = 26.sp * textScale,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = effectiveAlign,
-                    onTextLayout = { bgLayout = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .then(
-                            if (bgOverlay) {
-                                Modifier.drawWithContent {
-                                    drawContent()
-                                    bgLayout?.let {
-                                        drawWordFill(
-                                            it,
-                                            bg.words.orEmpty(),
-                                            frame.longValue,
-                                            color.copy(alpha = color.alpha * 0.7f),
-                                            color.copy(alpha = 0.3f),
-                                            featherPx,
-                                        )
+                AnimatedVisibility(
+                    visible = active,
+                    enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.85f, animationSpec = tween(260)),
+                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180)),
+                ) {
+                    Text(
+                        text = bg.text,
+                        color = if (bgOverlay) Color.Transparent else color.copy(alpha = color.alpha * 0.7f),
+                        fontSize = 20.sp * textScale,
+                        lineHeight = 26.sp * textScale,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = effectiveAlign,
+                        onTextLayout = { bgLayout = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .then(
+                                if (bgOverlay) {
+                                    Modifier.drawWithContent {
+                                        drawContent()
+                                        bgLayout?.let {
+                                            drawWordFill(
+                                                it,
+                                                bg.words.orEmpty(),
+                                                frame.longValue,
+                                                color.copy(alpha = color.alpha * 0.7f),
+                                                color.copy(alpha = 0.3f),
+                                                featherPx,
+                                            )
+                                        }
                                     }
-                                }
-                            } else Modifier
-                        ),
-                )
+                                } else Modifier
+                            ),
+                    )
+                }
             }
             if (showRomanization && !line.romanization.isNullOrBlank()) {
                 Text(
