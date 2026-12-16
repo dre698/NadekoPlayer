@@ -21,6 +21,6 @@ class YtRepo(context: Context, private val controller: PlayerController) {
     }
 
     suspend fun playlists(): List<YtPlaylist> = client.libraryPlaylists()
-    suspend fun songs(playlistId: String): List<Song> = register(client.playlistSongs(playlistId))
+    suspend fun songs(playlistId: String): YtTracks = client.playlistSongs(playlistId).also { register(it.songs) }
     suspend fun search(query: String): List<Song> = register(client.search(query))
 }

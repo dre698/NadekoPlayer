@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.data.rememberUrlImage
 import com.dre698.nadeko.player.nadeko
+import com.dre698.nadeko.player.yt.YtTracks
 import com.dre698.nadeko.player.yt.YtPlaylist
 import kotlinx.coroutines.launch
 import com.dre698.nadeko.player.i18n.tr
@@ -225,14 +226,18 @@ fun YtPlaylistScreen(
 ) {
     val yt = LocalContext.current.nadeko.yt
     var reload by remember { mutableIntStateOf(0) }
-    val result by produceState<Result<List<Song>>?>(null, id, reload) {
+    val result by produceState<Result<YtTracks>?>(null, id, reload) {
         value = null
         value = runCatching { yt.songs(id) }
     }
     val r = result
     if (r != null && r.isSuccess) {
-        val songs = r.getOrThrow()
-        DetailScreen(title, "${songs.size} ${tr("songs")}", songs, currentId, isPlaying, actions, bottomPadding, onBack)
+        val tracks = r.getOrThrow()
+        val songs = tracks.songs
+        var info = "${songs.size} ${tr("songs")}"
+        if (tracks.unavailable > 0) info += " · ${tracks.unavailable} ${tr("unavailable")}"
+        if (tracks.duplicate > 0) info += " · ${tracks.duplicate} ${tr("duplicate")}"
+        DetailScreen(title, info, songs, currentId, isPlaying, actions, bottomPadding, onBack)
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

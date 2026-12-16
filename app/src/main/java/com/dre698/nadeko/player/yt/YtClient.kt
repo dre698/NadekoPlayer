@@ -15,6 +15,8 @@ data class YtPlaylist(val id: String, val title: String, val subtitle: String, v
  * SAPISIDHASH header. Responses are walked generically (find every renderer of a kind) because the
  * page layout changes often, which is also why client version and API key are read from the site.
  */
+class YtTracks(val songs: List<Song>, val unavailable: Int, val duplicate: Int)
+
 class YtClient(private val auth: YtAuth) {
 
     private val origin = "https://music.youtube.com"
@@ -50,16 +52,17 @@ class YtClient(private val auth: YtAuth) {
         out
     }
 
-    suspend fun playlistSongs(playlistId: String): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun playlistSongs(playlistId: String): YtTracks = withContext(Dispatchers.IO) {
         val out = ArrayList<Song>()
+        val skipped = Skipped()
         var root = browse(JSONObject().put("browseId", "VL$playlistId"))
         val seen = HashSet<String>()
         repeat(MAX_PAGES) {
-            parsePlaylistPage(root, out)
-            val token = root.continuation()?.takeIf { seen.add(it) } ?: return@withContext out
+            parsePlaylistPage(root, out, skipped)
+            val token = root.continuation()?.takeIf { seen.add(it) } ?: return@withContext YtTracks(out, skipped.unavailable, skipped.duplicate)
             root = browse(JSONObject().put("continuation", token))
         }
-        out
+        YtTracks(out, skipped.unavailable, skipped.duplicate)
     }
 
     suspend fun search(query: String): List<Song> = withContext(Dispatchers.IO) {
@@ -71,15 +74,27 @@ class YtClient(private val auth: YtAuth) {
 
     // ---- parsing ------------------------------------------------------------------------
 
-    private fun parseSongs(root: JSONObject, out: MutableList<Song>) {
+    private class Skipped(var unavailable: Int = 0, var duplicate: Int = 0)
+
+    private fun parseSongs(root: JSONObject, out: MutableList<Song>, skipped: Skipped? = null) {
         for (r in root.findAll("musicResponsiveListItemRenderer")) {
             val videoId = r.optJSONObject("playlistItemData")?.optString("videoId")?.takeIf { it.isNotEmpty() }
                 ?: r.findAll("watchEndpoint").firstOrNull()?.optString("videoId")?.takeIf { it.isNotEmpty() }
-                ?: continue
-            if (out.any { it.videoId == videoId }) continue
+                
+            if (videoId == null) {
+                skipped?.let { it.unavailable++ }
+                continue
+            }
+            if (out.any { it.videoId == videoId }) {
+                skipped?.let { it.duplicate++ }
+                continue
+            }
             val cols = r.optJSONArray("flexColumns")
             val title = cols.columnRuns(0).firstOrNull()?.optString("text").orEmpty()
-            if (title.isEmpty()) continue
+            if (title.isEmpty()) {
+                skipped?.let { it.unavailable++ }
+                continue
+            }
             val subRuns = cols.columnRuns(1)
             val artists = subRuns.filter { it.browseId().startsWith("UC") }.map { it.optString("text") }
                 .ifEmpty { subRuns.firstOrNull()?.optString("text")?.takeIf { it.isNotBlank() && it != "Song" }?.let { listOf(it) } ?: emptyList() }
@@ -95,6 +110,8 @@ class YtClient(private val auth: YtAuth) {
                 duration = subRuns.asReversed().map { it.optString("text").trim() }
                     .firstOrNull { DURATION.matches(it) }?.let(::parseDuration) ?: 0L
             }
+            // Last resort for layouts that move the length elsewhere in the row.
+            if (duration == 0L) duration = findDuration(r)
             val thumb = r.thumbnails().lastOrNull()?.let(::upscale)
             out += remoteSong(videoId, title, artists.ifEmpty { listOf("Unknown artist") }, album.ifEmpty { "YouTube Music" }, duration, thumb)
         }
@@ -132,6 +149,21 @@ class YtClient(private val auth: YtAuth) {
         return sec * 1000
     }
 
+    /** First "m:ss" text anywhere in the row, skipping the title column (a song can be named like a time). */
+    private fun findDuration(row: JSONObject): Long {
+        fun walk(v: Any?, key: String): Long {
+            when (v) {
+                is String -> if (key == "text" || key == "simpleText") return parseDuration(v)
+                is JSONObject -> for (k in v.keys()) walk(v.opt(k), k).let { if (it > 0) return it }
+                is JSONArray -> for (i in (if (key == "flexColumns") 1 else 0) until v.length()) {
+                    walk(v.opt(i), key).let { if (it > 0) return it }
+                }
+            }
+            return 0L
+        }
+        return walk(row, "")
+    }
+
     private fun JSONObject.tokenIn(): String? =
         findAll("nextContinuationData").firstOrNull()?.optString("continuation")?.takeIf { it.isNotEmpty() }
             ?: findAll("continuationCommand").firstOrNull()?.optString("token")?.takeIf { it.isNotEmpty() }
@@ -145,9 +177,9 @@ class YtClient(private val auth: YtAuth) {
         return tokenIn()
     }
 
-    private fun parsePlaylistPage(root: JSONObject, out: MutableList<Song>) {
+    private fun parsePlaylistPage(root: JSONObject, out: MutableList<Song>, skipped: Skipped) {
         val scopes = root.songScopes()
-        if (scopes.isEmpty()) parseSongs(root, out) else scopes.forEach { parseSongs(it, out) }
+        if (scopes.isEmpty()) parseSongs(root, out, skipped) else scopes.forEach { parseSongs(it, out, skipped) }
     }
 
     private fun JSONObject.findAll(key: String): List<JSONObject> {

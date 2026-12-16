@@ -140,7 +140,7 @@ fun SongRow(
         Column(Modifier.weight(1f)) {
             Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Text(
-                "${song.artists.joinToString(", ")} · ${formatTime(song.durationMs)}",
+                song.artists.joinToString(", ") + if (song.durationMs > 0) " · ${formatTime(song.durationMs)}" else "",
                 color = if (isCurrent) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,

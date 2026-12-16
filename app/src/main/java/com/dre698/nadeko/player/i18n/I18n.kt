@@ -28,6 +28,8 @@ object I18n {
         "Allow access to your audio files to build your library." to "Izinkan akses ke file audio untuk membuat pustaka musikmu.",
         "Grant access" to "Beri akses",
         "songs" to "lagu",
+        "unavailable" to "tidak tersedia",
+        "duplicate" to "duplikat",
         "More" to "Lainnya",
         "Play next" to "Putar berikutnya",
         "Add to queue" to "Tambah ke antrean",
