@@ -7,10 +7,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -242,8 +246,21 @@ private fun MainContent() {
     val bottomPadding = barBlock + if (current != null) 104.dp else 16.dp
 
     Box(Modifier.fillMaxSize().onSizeChanged { containerH = it.height.toFloat().coerceAtLeast(1f) }) {
-        Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            val d = detail
+        AnimatedContent(
+            targetState = tab to detail,
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            transitionSpec = {
+                // Tabs slide by their order in the bar; detail pages come in from the right and leave back to it.
+                val forward = if (targetState.first != initialState.first) {
+                    targetState.first > initialState.first
+                } else {
+                    targetState.second != null
+                }
+                val dir = if (forward) 1 else -1
+                slideInHorizontally(tween(300)) { it * dir } togetherWith slideOutHorizontally(tween(300)) { -it * dir }
+            },
+            label = "menu",
+        ) { (shownTab, d) ->
             when {
                 d is Detail.OfAlbum -> {
                     val a = albums.firstOrNull { it.id == d.id }
@@ -269,17 +286,17 @@ private fun MainContent() {
                         onRemove = { s -> p?.let { app.playlists.removeSong(it.id, s.id) } },
                     )
                 }
-                tab == 0 -> SongsTab(songs, current?.id, playing, actions, bottomPadding)
-                tab == 1 -> AlbumsTab(albums, bottomPadding) { detail = Detail.OfAlbum(it.id) }
-                tab == 2 -> ArtistsTab(artists, bottomPadding) { detail = Detail.OfArtist(it.name) }
-                tab == 3 -> PlaylistsTab(
+                shownTab == 0 -> SongsTab(songs, current?.id, playing, actions, bottomPadding)
+                shownTab == 1 -> AlbumsTab(albums, bottomPadding) { detail = Detail.OfAlbum(it.id) }
+                shownTab == 2 -> ArtistsTab(artists, bottomPadding) { detail = Detail.OfArtist(it.name) }
+                shownTab == 3 -> PlaylistsTab(
                     playlists = playlists,
                     bottomPadding = bottomPadding,
                     onOpen = { detail = Detail.OfPlaylist(it.id) },
                     onCreate = { app.playlists.create(it) },
                     onDelete = { app.playlists.delete(it.id) },
                 )
-                tab == 4 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
+                shownTab == 4 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
                 else -> SettingsScreen(bottomPadding, onOpenArtistSeparators = { detail = Detail.ArtistSeparators })
             }
         }
