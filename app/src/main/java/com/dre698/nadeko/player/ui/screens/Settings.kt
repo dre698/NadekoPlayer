@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.i18n.tr
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
     val context = LocalContext.current
@@ -88,6 +89,26 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
                 SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
             }
             SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme)
+            val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(tr("Color style"), fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr("How strongly the cover colors show in the player"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(top = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "tonal_spot" to "Tonal Spot",
+                        "vibrant" to "Vibrant",
+                        "expressive" to "Expressive",
+                        "fruit_salad" to "Fruit Salad",
+                    ).forEach { (key, name) ->
+                        FilterChip(selected = paletteKey == key, onClick = { settings.albumPalette.set(key) }, label = { Text(name) })
+                    }
+                }
+            }
         }
 
         Section(tr("Player")) {

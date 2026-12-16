@@ -153,6 +153,8 @@ object I18n {
         "Positive shows lines earlier, negative later. Saved per song." to "Positif menampilkan baris lebih awal, negatif lebih lambat. Disimpan per lagu.",
         "Display" to "Tampilan",
         "Text" to "Teks",
+        "Color style" to "Gaya warna",
+        "How strongly the cover colors show in the player" to "Seberapa kuat warna cover tampil di player",
         "Translation" to "Terjemahan",
         "Romanization" to "Romanisasi",
         "Immersive mode" to "Mode imersif",

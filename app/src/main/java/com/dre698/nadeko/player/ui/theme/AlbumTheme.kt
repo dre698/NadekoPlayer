@@ -21,16 +21,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.palette.graphics.Palette
 import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.nadeko
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.sqrt
 
 /** Picks one seed color per cover; the result (including "no usable color") is cached per song. */
 object AlbumSeeds {
@@ -43,18 +43,26 @@ object AlbumSeeds {
         val rgb = withContext(Dispatchers.Default) {
             runCatching {
                 if (bmp == null) return@runCatching null
-                val p = Palette.from(bmp).maximumColorCount(20).generate()
-                val total = p.swatches.sumOf { it.population }.coerceAtLeast(1)
-                // Favour colorful areas over big dull ones; near-black and near-white say little about the cover.
-                val colorful = p.swatches
-                    .filter { it.hsl[1] >= 0.2f && it.hsl[2] in 0.2f..0.85f && it.population * 100 >= total * 2 }
-                    .maxByOrNull { it.hsl[1] * sqrt(it.population.toFloat() / total) }
-                (colorful ?: p.dominantSwatch)?.rgb?.let { it or (0xFF shl 24) }
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                val quantized = QuantizerCelebi.quantize(pixels, 128)
+                // Material's scorer favours colors that are both chromatic (target ~48) and common,
+                // keeps hues apart and drops near-gray ones.
+                val picked = Score.score(quantized, 4, null, true).firstOrNull()
+                // Gray covers have nothing to score: fall back to the most common color.
+                (picked ?: quantized.maxByOrNull { it.value }?.key)?.let { it or (0xFF shl 24) }
             }.getOrNull()
         }
         cache.put(song.id, rgb ?: NONE)
         return rgb?.let { Color(it) }
     }
+}
+
+internal fun paletteStyleOf(key: String): PaletteStyle = when (key) {
+    "vibrant" -> PaletteStyle.Vibrant
+    "expressive" -> PaletteStyle.Expressive
+    "fruit_salad" -> PaletteStyle.FruitSalad
+    else -> PaletteStyle.TonalSpot
 }
 
 /**
@@ -67,6 +75,7 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val settings = context.nadeko.settings
     val enabled by settings.albumTheme.flow.collectAsStateWithLifecycle()
+    val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
     val dark = isSystemInDarkTheme()
     val base = MaterialTheme.colorScheme
 
@@ -74,12 +83,12 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     LaunchedEffect(song?.id, enabled) {
         seed = if (enabled && song != null) AlbumSeeds.seed(context, song) else null
     }
-    val target = remember(seed, dark, base) {
+    val target = remember(seed, dark, base, paletteKey) {
         seed?.let {
             dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
-                style = PaletteStyle.Vibrant,
+                style = paletteStyleOf(paletteKey),
                 specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
         } ?: base
