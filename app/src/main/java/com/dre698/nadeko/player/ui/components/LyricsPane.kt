@@ -3,6 +3,7 @@ package com.dre698.nadeko.player.ui.components
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -297,7 +298,7 @@ private fun LyricLineItem(
             }
             .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded) else Modifier)
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().animateContentSize(tween(260))) {
             Text(
                 text = line.text,
                 color = if (overlay) Color.Transparent else color,
