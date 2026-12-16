@@ -45,9 +45,17 @@ object StreamResolver {
         val ua: String,
         val extra: JSONObject.() -> Unit,
         val embed: Boolean = false,
+        val useAuth: Boolean = false,
     )
 
     private val clients = listOf(
+        // Only client that still accepts the signed-in account without a PO token; skipped when logged out.
+        ClientSpec(
+            "TVHTML5", "7", "7.20250312.16.00",
+            "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+            {},
+            useAuth = true,
+        ),
         ClientSpec(
             "ANDROID_VR", "28", "1.60.19",
             "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
@@ -69,7 +77,9 @@ object StreamResolver {
     fun resolve(videoId: String): Resolved {
         cache[videoId]?.let { (r, at) -> if (System.currentTimeMillis() - at < TTL_MS) return r }
         val reasons = StringBuilder()
+        val loggedIn = auth?.cookie?.isNotEmpty() == true
         for (c in clients) {
+            if (c.useAuth && !loggedIn) continue
             val result = runCatching { resolveInnerTube(videoId, c) }
             val r = result.getOrNull()?.takeIf { probe(it) }
             if (r != null) {
@@ -83,10 +93,15 @@ object StreamResolver {
         try {
             init()
             val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-            val best = info.audioStreams.filter { it.isUrl }.maxByOrNull { it.averageBitrate }
-                ?: throw IOException("No audio stream for $videoId")
-            val r = Resolved(best.content, FIREFOX_UA)
-            if (!probe(r)) throw IOException("stream rejected (probe)")
+            val candidates = info.audioStreams.filter { it.isUrl }.sortedByDescending { it.averageBitrate }
+            if (candidates.isEmpty()) throw IOException("No audio stream for $videoId")
+            var found: Resolved? = null
+            for (a in candidates.take(4)) {
+                val cand = Resolved(a.content, FIREFOX_UA)
+                if (probe(cand)) { found = cand; break }
+                Log.w(TAG, "NewPipe stream rejected for $videoId: ${lastReason.get()}")
+            }
+            val r = found ?: throw IOException("stream rejected (probe)")
             cache[videoId] = r to System.currentTimeMillis()
             return r
         } catch (e: Exception) {
@@ -97,19 +112,27 @@ object StreamResolver {
 
     private val lastReason = ThreadLocal<String>()
 
-    /** Many resolved URLs (no PO token) are refused with 403 at playback time; check before handing one to the player. */
+    /**
+     * Many resolved URLs (no PO token) pass a tiny range request but are refused with 403 once the player
+     * asks the way it really does ("bytes=0-"). Probe the same way so such URLs are rejected here and the
+     * next client/stream is tried, instead of failing at playback time.
+     */
     private fun probe(r: Resolved): Boolean = try {
         val c = URL(r.url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 8_000
             c.readTimeout = 8_000
             c.setRequestProperty("User-Agent", r.userAgent)
-            c.setRequestProperty("Range", "bytes=0-1")
-            c.responseCode in 200..206
+            c.setRequestProperty("Accept-Encoding", "identity")
+            c.setRequestProperty("Range", "bytes=0-")
+            val code = c.responseCode
+            if (code !in 200..206) lastReason.set("probe http $code")
+            code in 200..206
         } finally {
             c.disconnect()
         }
     } catch (e: Exception) {
+        lastReason.set("probe ${e.javaClass.simpleName}")
         false
     }
 
@@ -137,6 +160,17 @@ object StreamResolver {
             c.setRequestProperty("User-Agent", spec.ua)
             c.setRequestProperty("X-YouTube-Client-Name", spec.id)
             c.setRequestProperty("X-YouTube-Client-Version", spec.version)
+            if (spec.useAuth) {
+                val a = auth
+                if (a != null && a.cookie.isNotEmpty()) {
+                    val origin = "https://www.youtube.com"
+                    c.setRequestProperty("Cookie", a.cookie)
+                    a.authorization(origin)?.let { c.setRequestProperty("Authorization", it) }
+                    c.setRequestProperty("Origin", origin)
+                    c.setRequestProperty("X-Origin", origin)
+                    c.setRequestProperty("X-Goog-AuthUser", "0")
+                }
+            }
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             if (code !in 200..299) {

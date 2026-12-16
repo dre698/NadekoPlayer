@@ -53,9 +53,10 @@ class YtClient(private val auth: YtAuth) {
     suspend fun playlistSongs(playlistId: String): List<Song> = withContext(Dispatchers.IO) {
         val out = ArrayList<Song>()
         var root = browse(JSONObject().put("browseId", "VL$playlistId"))
+        val seen = HashSet<String>()
         repeat(MAX_PAGES) {
-            parseSongs(root, out)
-            val token = root.continuation() ?: return@withContext out
+            parsePlaylistPage(root, out)
+            val token = root.continuation()?.takeIf { seen.add(it) } ?: return@withContext out
             root = browse(JSONObject().put("continuation", token))
         }
         out
@@ -83,8 +84,17 @@ class YtClient(private val auth: YtAuth) {
             val artists = subRuns.filter { it.browseId().startsWith("UC") }.map { it.optString("text") }
                 .ifEmpty { subRuns.firstOrNull()?.optString("text")?.takeIf { it.isNotBlank() && it != "Song" }?.let { listOf(it) } ?: emptyList() }
             val album = subRuns.firstOrNull { it.browseId().startsWith("MPRE") }?.optString("text").orEmpty()
-            val duration = r.optJSONArray("fixedColumns").columnRuns(0, fixed = true).firstOrNull()?.optString("text")
+            val fixedText = r.optJSONArray("fixedColumns")?.optJSONObject(0)
+                ?.optJSONObject("musicResponsiveListItemFixedColumnRenderer")?.optJSONObject("text")
+            // Playlist rows carry the length as simpleText, older layouts as runs.
+            var duration = (fixedText?.optString("simpleText")?.takeIf { it.isNotEmpty() }
+                ?: fixedText?.optJSONArray("runs")?.optJSONObject(0)?.optString("text"))
                 ?.let(::parseDuration) ?: 0L
+            // Search rows put it last in the subtitle ("Song • Artist • Album • 3:45").
+            if (duration == 0L) {
+                duration = subRuns.asReversed().map { it.optString("text").trim() }
+                    .firstOrNull { DURATION.matches(it) }?.let(::parseDuration) ?: 0L
+            }
             val thumb = r.thumbnails().lastOrNull()?.let(::upscale)
             out += remoteSong(videoId, title, artists.ifEmpty { listOf("Unknown artist") }, album.ifEmpty { "YouTube Music" }, duration, thumb)
         }
@@ -116,14 +126,29 @@ class YtClient(private val auth: YtAuth) {
     private fun upscale(url: String) = url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
 
     private fun parseDuration(s: String): Long {
+        if (!DURATION.matches(s.trim())) return 0L
         var sec = 0L
         for (p in s.trim().split(':')) sec = sec * 60 + (p.toLongOrNull() ?: return 0L)
         return sec * 1000
     }
 
-    private fun JSONObject.continuation(): String? =
+    private fun JSONObject.tokenIn(): String? =
         findAll("nextContinuationData").firstOrNull()?.optString("continuation")?.takeIf { it.isNotEmpty() }
             ?: findAll("continuationCommand").firstOrNull()?.optString("token")?.takeIf { it.isNotEmpty() }
+
+    /** Page scopes that hold the actual track list; suggestion/related shelves on the same page are ignored. */
+    private fun JSONObject.songScopes(): List<JSONObject> =
+        findAll("musicPlaylistShelfRenderer") + findAll("musicPlaylistShelfContinuation") + findAll("appendContinuationItemsAction")
+
+    private fun JSONObject.continuation(): String? {
+        for (scope in songScopes()) scope.tokenIn()?.let { return it }
+        return tokenIn()
+    }
+
+    private fun parsePlaylistPage(root: JSONObject, out: MutableList<Song>) {
+        val scopes = root.songScopes()
+        if (scopes.isEmpty()) parseSongs(root, out) else scopes.forEach { parseSongs(it, out) }
+    }
 
     private fun JSONObject.findAll(key: String): List<JSONObject> {
         val out = ArrayList<JSONObject>()
@@ -227,6 +252,7 @@ class YtClient(private val auth: YtAuth) {
 
     companion object {
         private const val MAX_PAGES = 15
+        private val DURATION = Regex("""\d{1,2}(:\d{2}){1,2}""")
         private const val SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
     }
 }
