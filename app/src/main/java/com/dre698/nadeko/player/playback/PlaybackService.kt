@@ -24,12 +24,16 @@ class PlaybackService : MediaSessionService() {
         val dataSource = ResolvingDataSource.Factory(
             DefaultDataSource.Factory(
                 this,
-                DefaultHttpDataSource.Factory().setUserAgent(StreamResolver.VR_UA).setAllowCrossProtocolRedirects(true),
+                DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true),
             )
         ) { spec ->
             if (spec.uri.scheme == "ytm") {
                 val id = spec.uri.lastPathSegment ?: throw java.io.IOException("bad ytm uri")
-                spec.withUri(Uri.parse(StreamResolver.resolve(id)))
+                val r = StreamResolver.resolve(id)
+                spec.buildUpon()
+                    .setUri(Uri.parse(r.url))
+                    .setHttpRequestHeaders(spec.httpRequestHeaders + ("User-Agent" to r.userAgent))
+                    .build()
             } else spec
         }
         val player = ExoPlayer.Builder(this)

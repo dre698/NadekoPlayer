@@ -1,5 +1,6 @@
 package com.dre698.nadeko.player.yt
 
+import android.util.Log
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
@@ -16,7 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
 /** Turns a video id into a direct audio URL with NewPipeExtractor. URLs expire, so they are cached for a few hours only. */
 object StreamResolver {
     private const val TTL_MS = 4L * 3600 * 1000
-    private val cache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private const val TAG = "StreamResolver"
+    private const val FIREFOX_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    private val cache = ConcurrentHashMap<String, Pair<Resolved, Long>>()
     @Volatile private var ready = false
 
     private fun init() {
@@ -29,40 +32,80 @@ object StreamResolver {
         }
     }
 
-    const val VR_UA = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    class Resolved(val url: String, val userAgent: String)
 
-    fun resolve(videoId: String): String {
-        cache[videoId]?.let { (url, at) -> if (System.currentTimeMillis() - at < TTL_MS) return url }
-        // The Android VR client hands out plain URLs and keeps working when the web extractor breaks.
-        runCatching { resolveVr(videoId) }.getOrNull()?.let {
-            cache[videoId] = it to System.currentTimeMillis()
-            return it
+    private class ClientSpec(
+        val name: String,
+        val id: String,
+        val version: String,
+        val ua: String,
+        val extra: JSONObject.() -> Unit,
+        val embed: Boolean = false,
+    )
+
+    private val clients = listOf(
+        ClientSpec(
+            "ANDROID_VR", "28", "1.60.19",
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            { put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
+        ),
+        ClientSpec(
+            "ANDROID_MUSIC", "21", "7.27.52",
+            "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 11) gzip",
+            { put("androidSdkVersion", 30); put("osName", "Android"); put("osVersion", "11") },
+        ),
+        ClientSpec(
+            "IOS", "5", "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            { put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2"); put("osName", "iPhone"); put("osVersion", "18.3.2.22D82") },
+        ),
+        ClientSpec("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "85", "2.0", FIREFOX_UA, {}, embed = true),
+    )
+
+    fun resolve(videoId: String): Resolved {
+        cache[videoId]?.let { (r, at) -> if (System.currentTimeMillis() - at < TTL_MS) return r }
+        val reasons = StringBuilder()
+        for (c in clients) {
+            val result = runCatching { resolveInnerTube(videoId, c) }
+            val r = result.getOrNull()
+            if (r != null) {
+                cache[videoId] = r to System.currentTimeMillis()
+                return r
+            }
+            val why = result.exceptionOrNull()?.toString() ?: lastReason.get()
+            Log.w(TAG, "${c.name} failed for $videoId: $why")
+            reasons.append(c.name).append(": ").append(why).append("; ")
         }
-        init()
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
-        val best = info.audioStreams.filter { it.isUrl }.maxByOrNull { it.averageBitrate }
-            ?: throw IOException("No audio stream for $videoId")
-        val url = best.content
-        cache[videoId] = url to System.currentTimeMillis()
-        return url
+        try {
+            init()
+            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+            val best = info.audioStreams.filter { it.isUrl }.maxByOrNull { it.averageBitrate }
+                ?: throw IOException("No audio stream for $videoId")
+            val r = Resolved(best.content, FIREFOX_UA)
+            cache[videoId] = r to System.currentTimeMillis()
+            return r
+        } catch (e: Exception) {
+            Log.w(TAG, "NewPipe failed for $videoId: $e")
+            throw IOException("Cannot resolve $videoId. $reasons NewPipe: $e", e)
+        }
     }
 
-    private fun resolveVr(videoId: String): String? {
+    private val lastReason = ThreadLocal<String>()
+
+    private fun resolveInnerTube(videoId: String, spec: ClientSpec): Resolved? {
         val client = JSONObject()
-            .put("clientName", "ANDROID_VR")
-            .put("clientVersion", "1.60.19")
-            .put("deviceMake", "Oculus")
-            .put("deviceModel", "Quest 3")
-            .put("androidSdkVersion", 32)
-            .put("osName", "Android")
-            .put("osVersion", "12L")
+            .put("clientName", spec.name)
+            .put("clientVersion", spec.version)
             .put("hl", "en")
             .put("gl", "US")
+        spec.extra(client)
+        val context = JSONObject().put("client", client)
+        if (spec.embed) context.put("thirdParty", JSONObject().put("embedUrl", "https://www.youtube.com/"))
         val body = JSONObject()
             .put("videoId", videoId)
             .put("contentCheckOk", true)
             .put("racyCheckOk", true)
-            .put("context", JSONObject().put("client", client))
+            .put("context", context)
         val c = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"
@@ -70,21 +113,37 @@ object StreamResolver {
             c.connectTimeout = 10_000
             c.readTimeout = 15_000
             c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("User-Agent", VR_UA)
-            c.setRequestProperty("X-YouTube-Client-Name", "28")
-            c.setRequestProperty("X-YouTube-Client-Version", "1.60.19")
+            c.setRequestProperty("User-Agent", spec.ua)
+            c.setRequestProperty("X-YouTube-Client-Name", spec.id)
+            c.setRequestProperty("X-YouTube-Client-Version", spec.version)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (c.responseCode !in 200..299) return null
+            val code = c.responseCode
+            if (code !in 200..299) {
+                lastReason.set("http $code")
+                return null
+            }
             val root = JSONObject(c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))
-            if (root.optJSONObject("playabilityStatus")?.optString("status") != "OK") return null
-            val formats = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return null
+            val status = root.optJSONObject("playabilityStatus")
+            if (status?.optString("status") != "OK") {
+                lastReason.set("${status?.optString("status")} ${status?.optString("reason")}")
+                return null
+            }
+            val formats = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+            if (formats == null) {
+                lastReason.set("no streamingData")
+                return null
+            }
             var best: JSONObject? = null
             for (i in 0 until formats.length()) {
                 val f = formats.optJSONObject(i) ?: continue
                 if (!f.optString("mimeType").startsWith("audio/") || f.optString("url").isEmpty()) continue
                 if (best == null || f.optInt("bitrate") > best.optInt("bitrate")) best = f
             }
-            return best?.optString("url")
+            if (best == null) {
+                lastReason.set("no direct audio url (ciphered)")
+                return null
+            }
+            return Resolved(best.optString("url"), spec.ua)
         } finally {
             c.disconnect()
         }
