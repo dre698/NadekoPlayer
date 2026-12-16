@@ -47,6 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.nadeko.player.BuildConfig
 import com.dre698.nadeko.player.data.ArtistImages
 import com.dre698.nadeko.player.data.BoolPref
+import com.dre698.nadeko.player.data.StringPref
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import com.dre698.nadeko.player.nadeko
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.dre698.nadeko.player.i18n.tr
@@ -125,13 +128,38 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
         Section(tr("Lyrics")) {
             SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline)
             SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml)
-            SwitchRow(tr("Show translation"), tr("Translated to the app language (uses Google Translate)"), settings.showTranslation)
+            SwitchRow(tr("Show translation"), tr("Translated to the app language automatically"), settings.showTranslation)
             SwitchRow(tr("Show romanization"), tr("Written in Latin letters for CJK, Cyrillic, Hangul and more"), settings.showRomanization)
             SwitchRow(tr("Online romanization"), tr("Readings for Japanese kanji (uses Google Translate)"), settings.onlineRomanization)
             SwitchRow(tr("Blur inactive lines"), tr("Android 12 and newer"), settings.blurLyrics)
             ActionRow(tr("Clear lyrics cache"), tr("Removes fetched lyrics. Files you chose are kept.")) {
                 app.lyrics.clearAllCache {
                     Toast.makeText(context, tr("Lyrics cache cleared"), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        Section(tr("AI translation")) {
+            val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(
+                    tr("Lyrics are translated with Google Translate. Add an API key to use AI instead, from the next song."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible").forEach { (code, name) ->
+                        FilterChip(selected = provider == code, onClick = { settings.aiProvider.set(code) }, label = { Text(name) })
+                    }
+                }
+                Spacer(Modifier.padding(top = 8.dp))
+                PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
+                Spacer(Modifier.padding(top = 8.dp))
+                PrefTextField(tr("Model (optional)"), settings.aiModel)
+                if (provider == "openai") {
+                    Spacer(Modifier.padding(top = 8.dp))
+                    PrefTextField("Base URL", settings.aiBaseUrl)
                 }
             }
         }
@@ -305,4 +333,17 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
         Spacer(Modifier.padding(bottom = bottomPadding))
     }
+}
+
+@Composable
+private fun PrefTextField(label: String, pref: StringPref, secret: Boolean = false) {
+    val value by pref.flow.collectAsStateWithLifecycle()
+    OutlinedTextField(
+        value = value,
+        onValueChange = { pref.set(it) },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+    )
 }

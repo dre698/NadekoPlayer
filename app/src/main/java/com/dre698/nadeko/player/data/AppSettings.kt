@@ -65,6 +65,12 @@ class AppSettings(context: Context) {
         com.dre698.nadeko.player.i18n.I18n.defaultFor(java.util.Locale.getDefault().language),
     )
 
+    /** Optional AI translation: with an API key lyrics are translated by it instead of Google Translate. */
+    val aiProvider = StringPref(prefs, "ai_provider", "gemini")
+    val aiApiKey = StringPref(prefs, "ai_api_key", "")
+    val aiModel = StringPref(prefs, "ai_model", "")
+    val aiBaseUrl = StringPref(prefs, "ai_base_url", "https://api.openai.com/v1")
+
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val colorSpec = StringPref(prefs, "color_spec", "SPEC_2025")
     val albumTheme = BoolPref(prefs, "album_theme", true)

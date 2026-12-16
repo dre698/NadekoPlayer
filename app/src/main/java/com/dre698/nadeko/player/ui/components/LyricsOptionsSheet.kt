@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -149,6 +150,11 @@ fun LyricsOptionsSheet(
                 listOf("start" to tr("Left"), "center" to tr("Center"), "end" to tr("Right")).forEach { (key, label) ->
                     FilterChip(selected = align == key, onClick = { settings.lyricsAlign.set(key) }, label = { Text(label) })
                 }
+            }
+
+            ActionItem(Icons.Rounded.Translate, tr("Translate lyrics"), tr("Translate to the app language")) {
+                onDismiss()
+                app.lyrics.translate(song) { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
             }
 
             SectionLabel(tr("Lyrics file"))

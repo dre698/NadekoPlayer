@@ -158,34 +158,97 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         if (!any) null else Lyrics(lines, lyrics.synced, lyrics.instrumental, lyrics.provider)
     }
 
-    /**
-     * Translations of the lyrics into [lang] (the app language), by line index. Lyrics already in [lang]
-     * are left alone. For English the translation shipped with the lyrics is kept and only lines without
-     * one are filled in; for any other language every line is translated, because a shipped translation
-     * is not known to be in that language. Results are cached per song and language.
-     */
-    suspend fun translateOnline(song: Song, lyrics: Lyrics, lang: String): Map<Int, String>? = withContext(Dispatchers.IO) {
-        val override = lang != "en"
-        val idx = lyrics.lines.indices.filter { i ->
-            val l = lyrics.lines[i]
-            l.text.any { it.isLetter() } && (override || l.translation.isNullOrBlank())
-        }
-        if (idx.isEmpty()) return@withContext null
-        val file = File(transDir, "${song.id}_$lang.json")
+    sealed interface TranslateResult {
+        /** [note] is set when the AI translator failed and Google Translate was used instead. */
+        class Done(val lines: Map<Int, String>, val note: String? = null) : TranslateResult
+        data object SameLanguage : TranslateResult
+        data object Failed : TranslateResult
+    }
+
+    private fun aiConfig(): AiConfig? = AiConfig.from(settings)
+
+    private fun transFile(song: Song, lang: String, tag: String) = File(transDir, "${song.id}_${lang}_$tag.json")
+
+    private fun readKnown(file: File): HashMap<String, String> {
         val known = HashMap<String, String>()
         runCatching {
             val o = JSONObject(file.readText())
             o.keys().forEach { known[it] = o.getString(it) }
         }
-        if (SAME_LANGUAGE in known) return@withContext null
-        var changed = false
+        return known
+    }
+
+    private fun saveKnown(file: File, known: Map<String, String>) {
+        runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
+    }
+
+    private fun collect(known: Map<String, String>, lyrics: Lyrics, idx: List<Int>): TranslateResult {
+        val out = HashMap<Int, String>()
+        for (i in idx) known[lyrics.lines[i].text]?.takeIf { it.isNotBlank() }?.let { out[i] = it }
+        return if (out.isEmpty()) TranslateResult.SameLanguage else TranslateResult.Done(out)
+    }
+
+    /** Translation saved earlier for [song] by the engine now in use, by line index; no network. */
+    suspend fun cachedTranslation(song: Song, lyrics: Lyrics, lang: String): Map<Int, String>? = withContext(Dispatchers.IO) {
+        val known = readKnown(transFile(song, lang, if (aiConfig() != null) "ai" else "g"))
+        if (known.isEmpty() || SAME_LANGUAGE in known) return@withContext null
+        val out = HashMap<Int, String>()
+        lyrics.lines.forEachIndexed { i, l -> known[l.text]?.takeIf { it.isNotBlank() }?.let { out[i] = it } }
+        if (out.isEmpty()) null else out
+    }
+
+    /**
+     * Translates every line of [lyrics] into [lang] (the app language) and saves the result per song,
+     * language and engine. With an API key set the AI translator is used and Google Translate only
+     * backs it up when it fails; without one Google Translate is used. Lyrics already in [lang] give
+     * [TranslateResult.SameLanguage] (remembered, so they are not checked again).
+     */
+    suspend fun translateOnline(song: Song, lyrics: Lyrics, lang: String): TranslateResult = withContext(Dispatchers.IO) {
+        val idx = lyrics.lines.indices.filter { lyrics.lines[it].text.any { c -> c.isLetter() } }
+        if (idx.isEmpty()) return@withContext TranslateResult.SameLanguage
+        var note: String? = null
+        val ai = aiConfig()
+        if (ai != null) {
+            try {
+                return@withContext viaAi(song, lyrics, idx, lang, ai)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                note = e.message ?: e.javaClass.simpleName
+            }
+        }
+        val r = viaGoogle(song, lyrics, idx, lang)
+        if (note != null && r is TranslateResult.Done) TranslateResult.Done(r.lines, note) else r
+    }
+
+    private fun viaAi(song: Song, lyrics: Lyrics, idx: List<Int>, lang: String, ai: AiConfig): TranslateResult {
+        val file = transFile(song, lang, "ai")
+        val known = readKnown(file)
+        if (SAME_LANGUAGE in known) return TranslateResult.SameLanguage
+        val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
+        if (missing.isNotEmpty()) {
+            val out = AiTranslator.translate(ai, missing, lang)
+            if (out == null) {
+                saveKnown(file, mapOf(SAME_LANGUAGE to ""))
+                return TranslateResult.SameLanguage
+            }
+            missing.forEachIndexed { i, t -> known[t] = out[i].takeUnless { it.equals(t, ignoreCase = true) }.orEmpty() }
+            saveKnown(file, known)
+        }
+        return collect(known, lyrics, idx)
+    }
+
+    private suspend fun viaGoogle(song: Song, lyrics: Lyrics, idx: List<Int>, lang: String): TranslateResult {
+        val file = transFile(song, lang, "g")
+        val known = readKnown(file)
+        if (SAME_LANGUAGE in known) return TranslateResult.SameLanguage
         if (known.isEmpty()) {
             // One request on a sample tells whether the song is already in the target language.
             val sample = idx.take(6).joinToString("\n") { lyrics.lines[it].text }
-            val probe = runCatching { TranslateOnline.translate(sample, lang) }.getOrNull() ?: return@withContext null
+            val probe = runCatching { TranslateOnline.translate(sample, lang) }.getOrNull() ?: return TranslateResult.Failed
             if (probe.source == lang) {
-                runCatching { file.writeText(JSONObject(mapOf(SAME_LANGUAGE to "")).toString()) }
-                return@withContext null
+                saveKnown(file, mapOf(SAME_LANGUAGE to ""))
+                return TranslateResult.SameLanguage
             }
         }
         val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
@@ -196,16 +259,15 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                     gate.withPermit { text to runCatching { TranslateOnline.translate(text, lang) }.getOrNull() }
                 }
             }.awaitAll()
+            // A failed request fails the run, so a half-translated song is never saved.
+            if (results.any { it.second == null }) return TranslateResult.Failed
             for ((t, r) in results) {
-                if (r == null) continue // network failure: try again next time
+                r ?: continue
                 known[t] = if (r.source == lang || r.text.equals(t, ignoreCase = true)) "" else r.text
-                changed = true
             }
-            if (changed) runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
+            saveKnown(file, known)
         }
-        val out = HashMap<Int, String>()
-        for (i in idx) known[lyrics.lines[i].text]?.takeIf { it.isNotBlank() }?.let { out[i] = it }
-        if (out.isEmpty()) null else out
+        return collect(known, lyrics, idx)
     }
 
     // ---- local sources -----------------------------------------------------------------
