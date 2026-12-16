@@ -3,6 +3,8 @@ package com.dre698.nadeko.player.yt
 import android.content.Context
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.playback.PlayerController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Ties the client to the remote store and the player's song registry. */
 class YtRepo(context: Context, private val controller: PlayerController) {
@@ -44,4 +46,29 @@ class YtRepo(context: Context, private val controller: PlayerController) {
     suspend fun playlists(): List<YtPlaylist> = client.libraryPlaylists()
     suspend fun songs(playlistId: String): YtTracks = client.playlistSongs(playlistId).also { register(it.songs) }
     suspend fun search(query: String): List<Song> = register(client.search(query))
+
+    private val _liked = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Video ids liked on the signed-in account; filled by [ensureLiked] and kept current by [setLiked]. */
+    val liked: StateFlow<Set<String>> = _liked
+    private var likedFor: String? = null
+
+    /** Loads the account's liked songs once per signed-in session. */
+    suspend fun ensureLiked() {
+        val cookie = auth.cookie
+        if (cookie.isEmpty() || likedFor == cookie) return
+        _liked.value = client.playlistSongs("LM").songs.mapNotNull { it.videoId }.toSet()
+        likedFor = cookie
+    }
+
+    suspend fun setLiked(videoId: String, liked: Boolean) {
+        check(auth.loggedIn.value) { "Not signed in" }
+        client.setLiked(videoId, liked)
+        _liked.value = if (liked) _liked.value + videoId else _liked.value - videoId
+    }
+
+    suspend fun addToPlaylist(playlistId: String, videoId: String) {
+        check(auth.loggedIn.value) { "Not signed in" }
+        client.addToPlaylist(playlistId, videoId)
+    }
 }

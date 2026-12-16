@@ -105,6 +105,28 @@ class YtClient(private val auth: YtAuth) {
         out
     }
 
+    /** Likes or un-likes a song on the signed-in account, like the heart in YouTube Music. */
+    suspend fun setLiked(videoId: String, liked: Boolean): Unit = withContext(Dispatchers.IO) {
+        post(
+            if (liked) "like/like" else "like/removelike",
+            JSONObject().put("target", JSONObject().put("videoId", videoId)),
+        )
+        Unit
+    }
+
+    /** Adds a song to one of the account's own playlists; a song already in it is skipped, not duplicated. */
+    suspend fun addToPlaylist(playlistId: String, videoId: String): Unit = withContext(Dispatchers.IO) {
+        val action = JSONObject()
+            .put("action", "ACTION_ADD_VIDEO")
+            .put("addedVideoId", videoId)
+            .put("dedupeOption", "DEDUPE_OPTION_SKIP")
+        val r = post(
+            "browse/edit_playlist",
+            JSONObject().put("playlistId", playlistId).put("actions", JSONArray().put(action)),
+        )
+        if (r.optString("status") != "STATUS_SUCCEEDED") throw java.io.IOException("Playlist edit refused")
+    }
+
     // ---- parsing ------------------------------------------------------------------------
 
     private fun albumPlaylist(browseId: String): String {

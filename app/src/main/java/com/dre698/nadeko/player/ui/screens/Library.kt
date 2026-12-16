@@ -10,6 +10,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.dre698.nadeko.player.yt.YtPlaylist
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -457,13 +460,18 @@ fun AddToPlaylistDialog(
     onDismiss: () -> Unit,
     onPick: (Playlist) -> Unit,
     onCreate: (String) -> Unit,
+    /** True for a YouTube Music song while signed in: adds a section with the account's playlists. */
+    showYt: Boolean = false,
+    /** The account's playlists, or null while they load. */
+    ytPlaylists: List<YtPlaylist>? = null,
+    onPickYt: (YtPlaylist) -> Unit = {},
 ) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Add to playlist")) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 playlists.forEach { p ->
                     Text(
                         p.name,
@@ -478,6 +486,27 @@ fun AddToPlaylistDialog(
                     placeholder = { Text(tr("New playlist name")) },
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (showYt) {
+                    Text(
+                        tr("YouTube Music playlists"),
+                        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    when {
+                        ytPlaylists == null -> Text(tr("Loading…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ytPlaylists.isEmpty() -> Text(tr("No playlists found"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> ytPlaylists.forEach { p ->
+                            Text(
+                                p.title,
+                                modifier = Modifier.fillMaxWidth().clickable { onPickYt(p) }.padding(vertical = 12.dp),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },

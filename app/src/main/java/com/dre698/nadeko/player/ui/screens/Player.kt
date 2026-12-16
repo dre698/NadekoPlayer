@@ -124,6 +124,7 @@ import com.dre698.nadeko.player.ui.components.MorphIconButton
 import com.dre698.nadeko.player.ui.components.WavySeekBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.widget.Toast
 import kotlin.math.abs
 import com.dre698.nadeko.player.i18n.tr
 
@@ -450,11 +451,27 @@ fun FullPlayer(
                         Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat"))
                     }
                     val s = song
-                    // Playlists hold local songs only.
-                    if (s != null && s.videoId == null) {
+                    if (s != null) {
                         val playlists by app.playlists.playlists.collectAsStateWithLifecycle()
-                        val favorite = playlists.any { it.id == PlaylistStore.FAVORITES_ID && s.id in it.songIds }
-                        ToggleSegment(favorite, { app.playlists.toggleFavorite(s.id, tr("Favorites")) }) {
+                        val localFav = playlists.any { it.id == PlaylistStore.FAVORITES_ID && s.id in it.songIds }
+                        // A YouTube Music song also follows the like on the signed-in account.
+                        val vid = s.videoId
+                        val loggedIn by app.yt.auth.loggedIn.collectAsStateWithLifecycle()
+                        val liked by app.yt.liked.collectAsStateWithLifecycle()
+                        val synced = vid != null && loggedIn
+                        LaunchedEffect(synced) { if (synced) runCatching { app.yt.ensureLiked() } }
+                        val favorite = if (vid != null && synced) vid in liked else localFav
+                        ToggleSegment(favorite, {
+                            val target = !favorite
+                            val flipLocal = localFav != target
+                            if (flipLocal) app.playlists.toggleFavorite(s.id, tr("Favorites"))
+                            if (vid != null && synced) scope.launch {
+                                runCatching { app.yt.setLiked(vid, target) }.onFailure {
+                                    if (flipLocal) app.playlists.toggleFavorite(s.id, tr("Favorites"))
+                                    Toast.makeText(context, tr("Couldn't update the like on YouTube Music"), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) {
                             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, tr("Favorite"))
                         }
                     }
