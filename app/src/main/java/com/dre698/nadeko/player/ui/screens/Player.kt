@@ -473,6 +473,7 @@ private fun LyricsBlock(
     val showRomanization by settings.showRomanization.flow.collectAsStateWithLifecycle()
     val blurLyrics by settings.blurLyrics.flow.collectAsStateWithLifecycle()
     val alignPref by settings.lyricsAlign.flow.collectAsStateWithLifecycle()
+    val lyricsSize by settings.lyricsSize.flow.collectAsStateWithLifecycle()
     val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
     val offsetState = rememberUpdatedState(offset)
     val position = remember { { app.controller.livePosition() + offsetState.value } }
@@ -505,7 +506,7 @@ private fun LyricsBlock(
                     showRomanization = showRomanization,
                     blurInactive = blurLyrics,
                     align = align,
-                    textScale = textScale,
+                    textScale = textScale * lyricsSize / 100f,
                 )
                 LyricsUi.Idle, LyricsUi.Loading -> LoadingIndicator()
                 LyricsUi.NotFound, LyricsUi.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {

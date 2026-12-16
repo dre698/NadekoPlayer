@@ -30,6 +30,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,6 +50,7 @@ import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.lyrics.Lyrics
 import com.dre698.nadeko.player.nadeko
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.dre698.nadeko.player.i18n.tr
 
 /** PixelPlayer-style lyrics menu: timing, display options, and saving/exporting the lyrics. */
@@ -69,6 +71,7 @@ fun LyricsOptionsSheet(
     val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
     val align by settings.lyricsAlign.flow.collectAsStateWithLifecycle()
     val immersiveEnabled by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
+    val size by settings.lyricsSize.flow.collectAsStateWithLifecycle()
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
@@ -154,6 +157,18 @@ fun LyricsOptionsSheet(
                     FilterChip(selected = align == key, onClick = { settings.lyricsAlign.set(key) }, label = { Text(label) })
                 }
             }
+
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Lyrics size"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("$size%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // 70% to 150% in steps of 10.
+            Slider(
+                value = size.toFloat(),
+                onValueChange = { settings.lyricsSize.set((it / 10f).roundToInt() * 10) },
+                valueRange = 70f..150f,
+                steps = 7,
+            )
 
             ActionItem(Icons.Rounded.Translate, tr("Translate lyrics"), tr("Translate to the app language")) {
                 onDismiss()

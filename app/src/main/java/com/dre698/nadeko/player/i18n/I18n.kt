@@ -157,6 +157,7 @@ object I18n {
         "Immersive mode" to "Mode imersif",
         "Hide the controls after a while. Off for this session only." to "Sembunyikan kontrol setelah beberapa saat. Nonaktif hanya untuk sesi ini.",
         "Alignment" to "Perataan",
+        "Lyrics size" to "Ukuran lirik",
         "Left" to "Kiri",
         "Center" to "Tengah",
         "Right" to "Kanan",

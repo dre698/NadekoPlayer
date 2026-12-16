@@ -84,6 +84,9 @@ class AppSettings(context: Context) {
     /** "start", "center" or "end". */
     val lyricsAlign = StringPref(prefs, "lyrics_align", "start")
 
+    /** Lyrics text size in percent of the default. */
+    val lyricsSize = IntPref(prefs, "lyrics_size", 100)
+
     val immersiveLyrics = BoolPref(prefs, "immersive_lyrics", true)
     val immersiveTimeout = IntPref(prefs, "immersive_timeout", 5)
     val keepScreenOnLyrics = BoolPref(prefs, "keep_screen_on_lyrics", false)
