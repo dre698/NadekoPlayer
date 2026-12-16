@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
+import com.dre698.nadeko.player.ui.screens.YtPlaylistScreen
+import com.dre698.nadeko.player.ui.screens.YtTab
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.background
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -88,6 +91,7 @@ private sealed interface Detail {
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
     data object ArtistSeparators : Detail
+    data class OfYt(val id: String, val title: String) : Detail
 }
 
 private val destinations = listOf(
@@ -95,6 +99,7 @@ private val destinations = listOf(
     NavDestination("Albums", Icons.Rounded.Album),
     NavDestination("Artists", Icons.Rounded.Person),
     NavDestination("Playlists", Icons.AutoMirrored.Rounded.PlaylistPlay),
+    NavDestination("YouTube", Icons.Rounded.PlayCircle),
     NavDestination("Settings", Icons.Rounded.Settings),
 )
 
@@ -251,10 +256,12 @@ private fun MainContent() {
                         hero = { ArtistAvatar(d.name, 72.dp) },
                     )
                 }
+                d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }
                 d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = null }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
-                    val list = p?.songIds.orEmpty().mapNotNull { songsById[it] }
+                    val remoteById = app.yt.remote.all().associateBy { it.id }
+                    val list = p?.songIds.orEmpty().mapNotNull { songsById[it] ?: remoteById[it] }
                     DetailScreen(
                         p?.name.orEmpty(), "${list.size} songs", list, current?.id, playing, actions, bottomPadding,
                         onBack = { detail = null },
@@ -271,6 +278,7 @@ private fun MainContent() {
                     onCreate = { app.playlists.create(it) },
                     onDelete = { app.playlists.delete(it.id) },
                 )
+                tab == 4 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
                 else -> SettingsScreen(bottomPadding, onOpenArtistSeparators = { detail = Detail.ArtistSeparators })
             }
         }

@@ -15,6 +15,9 @@ data class Song(
     val trackNo: Int,
     /** [artist] split by the user's separators (plus featured artists found in the title). */
     val artists: List<String> = listOf(artist),
+    /** Set for YouTube Music songs: cover URL and video id. */
+    val artUrl: String? = null,
+    val videoId: String? = null,
 )
 
 data class Album(val id: Long, val name: String, val artist: String, val songs: List<Song>)

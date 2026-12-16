@@ -8,6 +8,7 @@ import com.dre698.nadeko.player.data.MediaRepository
 import com.dre698.nadeko.player.data.PlaylistStore
 import com.dre698.nadeko.player.lyrics.LyricsHolder
 import com.dre698.nadeko.player.playback.PlayerController
+import com.dre698.nadeko.player.yt.YtRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -31,6 +32,8 @@ class NadekoApp : Application() {
         private set
     lateinit var lyrics: LyricsHolder
         private set
+    lateinit var yt: YtRepo
+        private set
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
@@ -40,6 +43,8 @@ class NadekoApp : Application() {
         controller = PlayerController(this, scope)
         playlists = PlaylistStore(this)
         lyrics = LyricsHolder(this, scope, settings)
+        yt = YtRepo(this, controller)
+        controller.addToLibrary(yt.remote.all())
 
         // Changing the artist separators re-splits the library that is already loaded.
         scope.launch {
@@ -50,13 +55,13 @@ class NadekoApp : Application() {
             ) { a, b, c -> Triple(a, b, c) }
                 .drop(1)
                 .debounce(300)
-                .collect { controller.setLibrary(repo.resplit()) }
+                .collect { controller.setLibrary(repo.resplit() + yt.remote.all()) }
         }
     }
 
     suspend fun reloadLibrary() {
         val songs = repo.refresh()
-        controller.setLibrary(songs)
+        controller.setLibrary(songs + yt.remote.all())
         scope.launch(Dispatchers.IO) { ArtCache.prefetch(this@NadekoApp, songs) }
     }
 }

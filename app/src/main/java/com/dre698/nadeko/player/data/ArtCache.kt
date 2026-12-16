@@ -46,7 +46,11 @@ object ArtCache {
         else -> 800
     }
 
-    private fun artKey(song: Song) = if (song.albumId > 0) "a${song.albumId}" else "s${song.id}"
+    private fun artKey(song: Song) = when {
+        song.videoId != null -> "y${song.videoId}"
+        song.albumId > 0 -> "a${song.albumId}"
+        else -> "s${song.id}"
+    }
     private fun memKey(song: Song, b: Int) = "${artKey(song)}:$b"
 
     fun peek(song: Song, px: Int): Bitmap? = memory.get(memKey(song, bucket(px)))
@@ -70,7 +74,7 @@ object ArtCache {
                 currentCoroutineContext().ensureActive()
                 memory.get(k)?.let { return@withPermit it }
                 try {
-                    val raw = context.contentResolver.loadThumbnail(song.uri, Size(b, b), null)
+                    val raw = if (song.artUrl != null) downloadArt(song.artUrl, b) else context.contentResolver.loadThumbnail(song.uri, Size(b, b), null)
                     val bmp = if (raw.config == Bitmap.Config.HARDWARE) {
                         raw.copy(Bitmap.Config.ARGB_8888, false).also { raw.recycle() }
                     } else raw
@@ -87,6 +91,32 @@ object ArtCache {
                     null
                 }
             }
+        }
+    }
+
+    suspend fun loadUrl(url: String, px: Int): Bitmap? {
+        val b = bucket(px)
+        val k = "u:$url:$b"
+        memory.get(k)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            gate.withPermit { runCatching { downloadArt(url, b) }.getOrNull()?.also { memory.put(k, it) } }
+        }
+    }
+
+    private fun downloadArt(url: String, target: Int): Bitmap {
+        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            c.connectTimeout = 8000
+            c.readTimeout = 12000
+            val bytes = c.inputStream.use { it.readBytes() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= target) sample *= 2
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw java.io.IOException("bad image")
+        } finally {
+            c.disconnect()
         }
     }
 
@@ -114,4 +144,9 @@ fun rememberSongArt(song: Song?, px: Int): State<ImageBitmap?> {
     ) {
         value = if (song == null) null else ArtCache.load(context, song, px)?.asImageBitmap()
     }
+}
+
+@Composable
+fun rememberUrlImage(url: String?, px: Int): State<ImageBitmap?> = produceState<ImageBitmap?>(null, url, px) {
+    value = if (url == null) null else ArtCache.loadUrl(url, px)?.asImageBitmap()
 }

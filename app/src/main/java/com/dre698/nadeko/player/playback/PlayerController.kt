@@ -107,6 +107,12 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         restoreIfEmpty()
     }
 
+    /** Makes extra songs (YouTube Music) known to the queue without replacing the local library. */
+    fun addToLibrary(songs: List<Song>) {
+        library = library + songs.associateBy { it.id.toString() }
+        controller?.let { refresh(it) }
+    }
+
     /** Saves the queue, current item, position and modes so the next launch can pick up where it stopped. */
     private fun persist(p: Player) {
         if (p.mediaItemCount == 0) return
@@ -231,7 +237,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
-                .setArtworkUri(Uri.parse("content://media/external/audio/albumart/$albumId"))
+                .setArtworkUri(Uri.parse(artUrl ?: "content://media/external/audio/albumart/$albumId"))
                 .build()
         )
         .build()
