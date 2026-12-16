@@ -158,6 +158,7 @@ object I18n {
         "Hide the controls after a while. Off for this session only." to "Sembunyikan kontrol setelah beberapa saat. Nonaktif hanya untuk sesi ini.",
         "Alignment" to "Perataan",
         "Lyrics size" to "Ukuran lirik",
+        "Play all" to "Putar semua",
         "Now Playing" to "Sedang Diputar",
         "Favorite" to "Favorit",
         "Favorites" to "Favorit",

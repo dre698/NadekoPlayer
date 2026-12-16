@@ -1,5 +1,6 @@
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -121,6 +121,7 @@ fun SongRow(
     actions: LibraryActions,
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(24.dp),
 ) {
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -128,11 +129,12 @@ fun SongRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (isCurrent) scheme.secondaryContainer else Color.Transparent)
+            .padding(horizontal = 12.dp, vertical = 1.dp)
+            // The playing song breaks out of its group as a pill.
+            .clip(if (isCurrent) RoundedCornerShape(36.dp) else shape)
+            .background(if (isCurrent) scheme.secondaryContainer else scheme.surfaceContainer)
             .clickable(onClick = onClick)
-            .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
@@ -161,6 +163,13 @@ fun SongRow(
     }
 }
 
+/** Rows of a list read as one card: round at both ends, nearly square in between. */
+private fun groupShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) 24.dp else 6.dp
+    val bottom = if (index == count - 1) 24.dp else 6.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @Composable
 fun SongList(
     songs: List<Song>,
@@ -182,6 +191,7 @@ fun SongList(
                 actions = actions,
                 onClick = { actions.onPlay(songs, i) },
                 onRemove = onRemove?.let { r -> { r(song) } },
+                shape = groupShape(i, songs.size),
             )
         }
     }
@@ -234,22 +244,41 @@ fun SongsTab(
                         }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ScreenTitle(tr("Songs"), Modifier.weight(1f))
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, tr("Search")) }
-                        Spacer(Modifier.width(8.dp))
+                    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
+                            Text(tr("Songs"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${songs.size} ${tr("songs")}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalIconButton(onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.Search, tr("Search"))
+                        }
                     }
                 }
-                FilledTonalButton(
-                    onClick = { actions.onShuffle(filtered) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    enabled = filtered.isNotEmpty(),
-                ) {
-                    Icon(Icons.Rounded.Shuffle, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Shuffle all"))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { actions.onPlay(filtered, 0) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Play all"), maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = { actions.onShuffle(filtered) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Shuffle all"), maxLines = 1)
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
             }
         },
     )

@@ -1,5 +1,9 @@
 package com.dre698.nadeko.player.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -280,7 +284,7 @@ private fun MainContent() {
     // The floating bar and mini player sit on top of the content, so lists need room below them.
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barBlock = navInset + 12.dp + 64.dp
-    val bottomPadding = barBlock + if (current != null) 104.dp else 16.dp
+    val bottomPadding = barBlock + if (current != null) 100.dp else 16.dp
 
     Box(Modifier.fillMaxSize().onSizeChanged { containerH = it.height.toFloat().coerceAtLeast(1f) }) {
         AnimatedContent(
@@ -340,6 +344,16 @@ private fun MainContent() {
             }
         }
 
+        // Lists fade out behind the docked bars instead of showing through between them.
+        val background = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(bottomPadding + 24.dp)
+                .background(Brush.verticalGradient(0f to background.copy(alpha = 0f), 0.6f to background)),
+        )
+
         current?.let { s ->
             AlbumTheme(s) {
                 MiniPlayer(
@@ -347,7 +361,8 @@ private fun MainContent() {
                     onExpand = { setExpanded(true) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 8.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 2.dp)
+                        .widthIn(max = 400.dp)
                         .graphicsLayer { alpha = (1f - expansion.value * 2f).coerceIn(0f, 1f) }
                         .then(sheetDragModifier),
                 )
@@ -361,9 +376,10 @@ private fun MainContent() {
                 tab = it
                 detail = null
             },
+            attached = current != null,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(start = 24.dp, end = 24.dp, bottom = navInset + 12.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = navInset + 12.dp)
                 .graphicsLayer { translationY = expansion.value * (navInset.toPx() + 100.dp.toPx()) },
         )
 

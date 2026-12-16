@@ -1,5 +1,7 @@
 package com.dre698.nadeko.player.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,6 +66,8 @@ fun FloatingNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Flattens the top corners so the bar docks under the mini player. */
+    attached: Boolean = false,
 ) {
     if (destinations.isEmpty()) return
 
@@ -95,13 +99,15 @@ fun FloatingNavBar(
         )
     }
 
+    val topCorner by animateDpAsState(if (attached) 10.dp else 32.dp, label = "navTopCorner")
+
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier.width(maxWidth.coerceAtMost(BarMaxWidth)),
-            shape = CircleShape,
+            shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = 32.dp, bottomEnd = 32.dp),
             color = barColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,

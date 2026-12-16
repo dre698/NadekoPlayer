@@ -158,7 +158,8 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
                     scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
                 },
             ),
-        shape = RoundedCornerShape(28.dp),
+        // Small bottom corners: the nav bar docks right underneath.
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 10.dp, bottomEnd = 10.dp),
         color = scheme.secondaryContainer,
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
