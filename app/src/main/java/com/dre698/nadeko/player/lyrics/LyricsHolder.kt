@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Holds the lyrics state for whichever song the lyrics view last asked for. */
@@ -26,6 +28,8 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
     private var songId = -1L
     private var job: Job? = null
     private var romanJob: Job? = null
+    private var transJob: Job? = null
+    private var lastSong: Song? = null
 
     fun ensure(song: Song) {
         if (song.id == songId) return
@@ -50,6 +54,7 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
     fun clear(song: Song) {
         job?.cancel()
         romanJob?.cancel()
+        transJob?.cancel()
         songId = song.id
         job = scope.launch {
             repo.clear(song)
@@ -60,6 +65,7 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
     fun import(song: Song, uri: Uri) {
         job?.cancel()
         romanJob?.cancel()
+        transJob?.cancel()
         songId = song.id
         _state.value = LyricsUi.Loading
         job = scope.launch {
@@ -84,6 +90,7 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
         _offsetMs.value = prefs.getInt("offset_${song.id}", 0)
         job?.cancel()
         romanJob?.cancel()
+        transJob?.cancel()
         _state.value = LyricsUi.Loading
         job = scope.launch {
             val result = repo.load(song, force)
@@ -91,14 +98,48 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
         }
     }
 
+    init {
+        // Changing the app language, or turning translation on, redoes the translation of the open lyrics.
+        scope.launch { settings.language.flow.drop(1).collect { reenrich() } }
+        scope.launch { settings.showTranslation.flow.drop(1).collect { if (it) reenrich() } }
+    }
+
+    private fun reenrich() {
+        val song = lastSong ?: return
+        val ready = _state.value as? LyricsUi.Ready ?: return
+        setReady(song, ready.lyrics)
+    }
+
     private fun setReady(song: Song, lyrics: Lyrics) {
-        _state.value = LyricsUi.Ready(lyrics)
-        if (!settings.onlineRomanization.flow.value || !settings.fetchOnline.flow.value) return
-        if (Romanizer.onlineCandidates(lyrics.lines).isEmpty()) return
+        lastSong = song
+        val base = lyrics.mapLines { _, l ->
+            if (l.translationGenerated) l.copy(translation = null, translationGenerated = false) else l
+        }
+        _state.value = LyricsUi.Ready(base)
         romanJob?.cancel()
-        romanJob = scope.launch {
-            val better = repo.romanizeOnline(song, lyrics) ?: return@launch
-            if (songId == song.id) _state.value = LyricsUi.Ready(better)
+        transJob?.cancel()
+        val online = settings.fetchOnline.flow.value
+        if (online && settings.onlineRomanization.flow.value && Romanizer.onlineCandidates(base.lines).isNotEmpty()) {
+            romanJob = scope.launch {
+                val better = repo.romanizeOnline(song, base) ?: return@launch
+                _state.update { cur ->
+                    if (songId != song.id || cur !is LyricsUi.Ready || cur.lyrics.lines.size != better.lines.size) cur
+                    else LyricsUi.Ready(cur.lyrics.mapLines { i, l ->
+                        l.copy(romanization = better.lines[i].romanization, romanizationGenerated = better.lines[i].romanizationGenerated)
+                    })
+                }
+            }
+        }
+        if (online && settings.showTranslation.flow.value && base.lines.isNotEmpty()) {
+            transJob = scope.launch {
+                val found = repo.translateOnline(song, base, settings.language.flow.value) ?: return@launch
+                _state.update { cur ->
+                    if (songId != song.id || cur !is LyricsUi.Ready || cur.lyrics.lines.size != base.lines.size) cur
+                    else LyricsUi.Ready(cur.lyrics.mapLines { i, l ->
+                        found[i]?.let { l.copy(translation = it, translationGenerated = true) } ?: l
+                    })
+                }
+            }
         }
     }
 }

@@ -48,6 +48,7 @@ import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.lyrics.Lyrics
 import com.dre698.nadeko.player.nadeko
 import kotlinx.coroutines.launch
+import com.dre698.nadeko.player.i18n.tr
 
 /** PixelPlayer-style lyrics menu: timing, display options, and saving/exporting the lyrics. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +72,7 @@ fun LyricsOptionsSheet(
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             app.lyrics.export(song, uri) { ok ->
-                Toast.makeText(context, if (ok) "Lyrics exported" else "Export failed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, if (ok) tr("Lyrics exported") else tr("Export failed"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -88,15 +89,15 @@ fun LyricsOptionsSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 16.dp),
         ) {
-            Text("Lyrics", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Lyrics"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                lyrics?.provider?.takeIf { it.isNotEmpty() } ?: "No lyrics loaded",
+                lyrics?.provider?.takeIf { it.isNotEmpty() } ?: tr("No lyrics loaded"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             if (lyrics?.synced == true) {
-                SectionLabel("Timing")
+                SectionLabel(tr("Timing"))
                 Row(
                     Modifier.fillMaxWidth().height(52.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -115,27 +116,27 @@ fun LyricsOptionsSheet(
                     }
                 }
                 Text(
-                    "Positive shows lines earlier, negative later. Saved per song.",
+                    tr("Positive shows lines earlier, negative later. Saved per song."),
                     modifier = Modifier.padding(top = 6.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            SectionLabel("Display")
-            if (lyrics?.hasTranslation == true) ToggleRow("Translation", null, settings.showTranslation)
-            if (lyrics?.hasRomanization == true) ToggleRow("Romanization", null, settings.showRomanization)
-            ToggleRow("Blur inactive lines", null, settings.blurLyrics)
-            ToggleRow("Keep screen on", "While lyrics are open", settings.keepScreenOnLyrics)
+            SectionLabel(tr("Display"))
+            if (lyrics?.hasTranslation == true) ToggleRow(tr("Translation"), null, settings.showTranslation)
+            if (lyrics?.hasRomanization == true) ToggleRow(tr("Romanization"), null, settings.showRomanization)
+            ToggleRow(tr("Blur inactive lines"), null, settings.blurLyrics)
+            ToggleRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
             if (immersiveEnabled && lyrics?.synced == true) {
                 Row(
                     Modifier.fillMaxWidth().clickable { onImmersiveTempDisabled(!immersiveTempDisabled) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Immersive mode", fontWeight = FontWeight.SemiBold)
+                        Text(tr("Immersive mode"), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Hide the controls after a while. Off for this session only.",
+                            tr("Hide the controls after a while. Off for this session only."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -143,32 +144,32 @@ fun LyricsOptionsSheet(
                     Switch(checked = !immersiveTempDisabled, onCheckedChange = { onImmersiveTempDisabled(!it) })
                 }
             }
-            Text("Alignment", modifier = Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
+            Text(tr("Alignment"), modifier = Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("start" to "Left", "center" to "Center", "end" to "Right").forEach { (key, label) ->
+                listOf("start" to tr("Left"), "center" to tr("Center"), "end" to tr("Right")).forEach { (key, label) ->
                     FilterChip(selected = align == key, onClick = { settings.lyricsAlign.set(key) }, label = { Text(label) })
                 }
             }
 
-            SectionLabel("Lyrics file")
-            ActionItem(Icons.Rounded.Save, "Save lyrics", "Keep them for good; clearing the cache won't remove them") {
+            SectionLabel(tr("Lyrics file"))
+            ActionItem(Icons.Rounded.Save, tr("Save lyrics"), tr("Keep them for good; clearing the cache won't remove them")) {
                 app.lyrics.keep(song) { ok ->
-                    Toast.makeText(context, if (ok) "Lyrics saved" else "Nothing to save", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, if (ok) tr("Lyrics saved") else tr("Nothing to save"), Toast.LENGTH_SHORT).show()
                 }
             }
-            ActionItem(Icons.Rounded.IosShare, "Export as file", "Write the lyrics as .ttml or .lrc") {
+            ActionItem(Icons.Rounded.IosShare, tr("Export as file"), tr("Write the lyrics as .ttml or .lrc")) {
                 scope.launch {
                     val ext = app.lyrics.rawExtension(song)
                     if (ext == null) {
-                        Toast.makeText(context, "Nothing to export", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Nothing to export"), Toast.LENGTH_SHORT).show()
                     } else {
                         exporter.launch("${song.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")}.$ext")
                     }
                 }
             }
-            ActionItem(Icons.Rounded.FileOpen, "Choose file", ".ttml, .lrc or .txt") { onDismiss(); onChooseFile() }
-            ActionItem(Icons.Rounded.Refresh, "Search again", "Look the lyrics up online once more") { onDismiss(); app.lyrics.refetch(song) }
-            ActionItem(Icons.Rounded.Delete, "Remove saved lyrics", null) { onDismiss(); app.lyrics.clear(song) }
+            ActionItem(Icons.Rounded.FileOpen, tr("Choose file"), tr(".ttml, .lrc or .txt")) { onDismiss(); onChooseFile() }
+            ActionItem(Icons.Rounded.Refresh, tr("Search again"), tr("Look the lyrics up online once more")) { onDismiss(); app.lyrics.refetch(song) }
+            ActionItem(Icons.Rounded.Delete, tr("Remove saved lyrics"), null) { onDismiss(); app.lyrics.clear(song) }
         }
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.dre698.nadeko.player.i18n.tr
 
 data class NavDestination(val label: String, val icon: ImageVector)
 
@@ -72,7 +73,7 @@ fun FloatingNavBar(
         spring<Float>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
     }
 
-    val labels = destinations.map { it.label }
+    val labels = destinations.map { tr(it.label) }
     val labelStyle = MaterialTheme.typography.labelLarge
     val textMeasurer = rememberTextMeasurer()
     val labelWidths = remember(labels, labelStyle, textMeasurer) {
@@ -193,10 +194,10 @@ private fun NavItem(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(destination.icon, destination.label, Modifier.size(IconSize), tint = tint)
+        Icon(destination.icon, tr(destination.label), Modifier.size(IconSize), tint = tint)
         // The label's width follows the expansion, so the icon glides into place. Never negative.
         Text(
-            text = destination.label,
+            text = tr(destination.label),
             modifier = Modifier
                 .clipToBounds()
                 .layout { measurable, constraints ->

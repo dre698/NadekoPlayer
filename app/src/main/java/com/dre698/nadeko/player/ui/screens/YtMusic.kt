@@ -65,6 +65,7 @@ import com.dre698.nadeko.player.data.rememberUrlImage
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.yt.YtPlaylist
 import kotlinx.coroutines.launch
+import com.dre698.nadeko.player.i18n.tr
 
 private const val LOGIN_URL =
     "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true" +
@@ -125,7 +126,7 @@ fun YtTab(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
-            placeholder = { Text("Search songs") },
+            placeholder = { Text(tr("Search songs")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
@@ -135,21 +136,21 @@ fun YtTab(
         val found = results
         when {
             searching -> Centered { LoadingIndicator() }
-            searchError -> Centered { Text("Search failed. Check your connection.") }
+            searchError -> Centered { Text(tr("Search failed. Check your connection.")) }
             found != null -> {
-                if (found.isEmpty()) Centered { Text("No results.") }
+                if (found.isEmpty()) Centered { Text(tr("No results.")) }
                 else SongList(found, currentId, isPlaying, actions, bottomPadding, Modifier.weight(1f))
             }
             !loggedIn -> Column(Modifier.padding(16.dp)) {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(20.dp)) {
-                        Text("Sign in to play your playlists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(tr("Sign in to play your playlists"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "Sign in with your Google account to see your YouTube Music library and liked songs. The session stays on this device.",
+                            tr("Sign in with your Google account to see your YouTube Music library and liked songs. The session stays on this device."),
                             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Button(onClick = { showLogin = true }) { Text("Sign in with Google") }
+                        Button(onClick = { showLogin = true }) { Text(tr("Sign in with Google")) }
                     }
                 }
             }
@@ -159,11 +160,11 @@ fun YtTab(
                     state == null -> Centered { LoadingIndicator() }
                     state.isFailure -> Centered {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Couldn't load your library.\n${state.exceptionOrNull()?.message.orEmpty()}")
+                            Text(tr("Couldn't load your library.") + "\n${state.exceptionOrNull()?.message.orEmpty()}")
                             Spacer(Modifier.size(12.dp))
-                            FilledTonalButton(onClick = { reload++ }) { Text("Retry") }
+                            FilledTonalButton(onClick = { reload++ }) { Text(tr("Retry")) }
                             Spacer(Modifier.size(8.dp))
-                            OutlinedButton(onClick = { showLogin = true }) { Text("Sign in again") }
+                            OutlinedButton(onClick = { showLogin = true }) { Text(tr("Sign in again")) }
                         }
                     }
                     else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomPadding)) {
@@ -197,7 +198,7 @@ fun YtTab(
                                     CookieManager.getInstance().removeAllCookies(null)
                                 },
                                 modifier = Modifier.padding(16.dp),
-                            ) { Text("Sign out") }
+                            ) { Text(tr("Sign out")) }
                         }
                     }
                 }
@@ -231,11 +232,11 @@ fun YtPlaylistScreen(
     val r = result
     if (r != null && r.isSuccess) {
         val songs = r.getOrThrow()
-        DetailScreen(title, "${songs.size} songs", songs, currentId, isPlaying, actions, bottomPadding, onBack)
+        DetailScreen(title, "${songs.size} ${tr("songs")}", songs, currentId, isPlaying, actions, bottomPadding, onBack)
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Centered {
@@ -243,9 +244,9 @@ fun YtPlaylistScreen(
                     LoadingIndicator()
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Couldn't load this playlist.\n${r.exceptionOrNull()?.message.orEmpty()}")
+                        Text(tr("Couldn't load this playlist.") + "\n${r.exceptionOrNull()?.message.orEmpty()}")
                         Spacer(Modifier.size(12.dp))
-                        FilledTonalButton(onClick = { reload++ }) { Text("Retry") }
+                        FilledTonalButton(onClick = { reload++ }) { Text(tr("Retry")) }
                     }
                 }
             }
@@ -260,8 +261,8 @@ fun YtLoginScreen(onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("Sign in", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            Text(tr("Sign in"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),

@@ -59,6 +59,12 @@ class StringListPref(private val prefs: SharedPreferences, private val key: Stri
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("nadeko_settings", Context.MODE_PRIVATE)
 
+    /** App language ("en" or "id"); also the target language of translated lyrics. */
+    val language = StringPref(
+        prefs, "language",
+        com.dre698.nadeko.player.i18n.I18n.defaultFor(java.util.Locale.getDefault().language),
+    )
+
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val colorSpec = StringPref(prefs, "color_spec", "SPEC_2025")
     val albumTheme = BoolPref(prefs, "album_theme", true)

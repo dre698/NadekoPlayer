@@ -11,6 +11,8 @@ data class LyricLine(
     val romanization: String? = null,
     /** True when [romanization] was produced by the app (not supplied by the lyrics source). */
     val romanizationGenerated: Boolean = false,
+    /** True when [translation] was produced online in the app language (not supplied by the lyrics source). */
+    val translationGenerated: Boolean = false,
 ) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L
@@ -26,6 +28,9 @@ class Lyrics(
     val wordSynced: Boolean = synced && lines.any { it.words != null }
     val hasTranslation: Boolean = lines.any { !it.translation.isNullOrBlank() }
     val hasRomanization: Boolean = lines.any { !it.romanization.isNullOrBlank() }
+
+    fun mapLines(f: (Int, LyricLine) -> LyricLine): Lyrics =
+        Lyrics(lines.mapIndexed(f), synced, instrumental, provider)
 
     /** Index of the last line whose start time is <= [ms], or -1 before the first line. */
     fun indexAt(ms: Long): Int {

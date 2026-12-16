@@ -105,6 +105,7 @@ import com.dre698.nadeko.player.ui.components.WavySeekBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import com.dre698.nadeko.player.i18n.tr
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -159,7 +160,7 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
                     restCorner = if (playing) 14.dp else 24.dp,
                 ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
                 Spacer(Modifier.width(6.dp))
-                IconButton(onClick = controller::next) { Icon(Icons.Rounded.SkipNext, "Next", tint = scheme.onSecondaryContainer) }
+                IconButton(onClick = controller::next) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
             }
             LinearWavyProgressIndicator(
                 progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
@@ -266,9 +267,9 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                 exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, "Collapse", Modifier.size(32.dp)) }
+                    IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"), Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("PLAYING FROM", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        Text(tr("PLAYING FROM"), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                         Text(
                             song?.album.orEmpty(),
                             maxLines = 1,
@@ -278,7 +279,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             textAlign = TextAlign.Center,
                         )
                     }
-                    IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Queue") }
+                    IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue")) }
                 }
             }
 
@@ -350,7 +351,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
 
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         MorphIconButton(onClick = controller::previous, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, width = 72.dp, height = 64.dp) {
-                            Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(30.dp))
+                            Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(30.dp))
                         }
                         MorphIconButton(
                             onClick = controller::togglePlay,
@@ -360,10 +361,10 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             height = 80.dp,
                             restCorner = if (playingState) 24.dp else 40.dp,
                         ) {
-                            Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) "Pause" else "Play", Modifier.size(38.dp))
+                            Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(38.dp))
                         }
                         MorphIconButton(onClick = controller::next, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, width = 72.dp, height = 64.dp) {
-                            Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(30.dp))
+                            Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(30.dp))
                         }
                     }
 
@@ -375,7 +376,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             width = 56.dp,
                             height = 48.dp,
                             restCorner = if (shuffle) 14.dp else 24.dp,
-                        ) { Icon(Icons.Rounded.Shuffle, "Shuffle") }
+                        ) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
                         MorphIconButton(
                             onClick = { showLyrics = !showLyrics },
                             container = if (showLyrics) scheme.primary else scheme.surfaceContainerHighest,
@@ -383,7 +384,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             width = 96.dp,
                             height = 48.dp,
                             restCorner = if (showLyrics) 14.dp else 24.dp,
-                        ) { Text("Lyrics", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                        ) { Text(tr("Lyrics"), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
                         MorphIconButton(
                             onClick = controller::cycleRepeat,
                             container = if (repeat != Player.REPEAT_MODE_OFF) scheme.primary else scheme.surfaceContainerHighest,
@@ -391,7 +392,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             width = 56.dp,
                             height = 48.dp,
                             restCorner = if (repeat != Player.REPEAT_MODE_OFF) 14.dp else 24.dp,
-                        ) { Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat") }
+                        ) { Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat")) }
                     }
                 }
             }
@@ -404,7 +405,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
         ) {
             FilledIconButton(onClick = { immersive = false; touchTick++ }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.KeyboardArrowUp, "Show controls")
+                Icon(Icons.Rounded.KeyboardArrowUp, tr("Show controls"))
             }
         }
     }
@@ -485,7 +486,7 @@ private fun LyricsBlock(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, "Lyrics options") }
+                IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, tr("Lyrics options")) }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -504,13 +505,13 @@ private fun LyricsBlock(
                 LyricsUi.Idle, LyricsUi.Loading -> LoadingIndicator()
                 LyricsUi.NotFound, LyricsUi.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (state == LyricsUi.Error) "Couldn't load lyrics. Check your connection." else "No lyrics found.",
+                        if (state == LyricsUi.Error) tr("Couldn't load lyrics. Check your connection.") else tr("No lyrics found."),
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(onClick = { app.lyrics.refetch(song) }) { Text("Search again") }
+                    FilledTonalButton(onClick = { app.lyrics.refetch(song) }) { Text(tr("Search again")) }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onChooseFile) { Text("Choose file") }
+                    OutlinedButton(onClick = onChooseFile) { Text(tr("Choose file")) }
                 }
             }
         }
@@ -523,7 +524,7 @@ private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPi
     val scheme = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Go to artist", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            Text(tr("Go to artist"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             artists.forEachIndexed { i, name ->
                 val shape = RoundedCornerShape(
                     topStart = if (i == 0) 26.dp else 6.dp,
@@ -542,7 +543,7 @@ private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPi
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (i == 0) Text("Main artist", style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
+                            if (i == 0) Text(tr("Main artist"), style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
                         }
                     }
                 }
@@ -558,7 +559,7 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     val queue by controller.queue.collectAsStateWithLifecycle()
     val index by controller.queueIndex.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Queue", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(tr("Queue"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         val state = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
         LazyColumn(state = state) {
             itemsIndexed(queue) { i, s ->

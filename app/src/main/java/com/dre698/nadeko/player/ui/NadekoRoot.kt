@@ -85,6 +85,7 @@ import com.dre698.nadeko.player.ui.screens.PlaylistsTab
 import com.dre698.nadeko.player.ui.screens.SettingsScreen
 import com.dre698.nadeko.player.ui.screens.SongsTab
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
+import com.dre698.nadeko.player.i18n.tr
 
 private sealed interface Detail {
     data class OfAlbum(val id: Long) : Detail
@@ -145,7 +146,7 @@ private fun RootContent() {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "Allow access to your audio files to build your library.",
+                tr("Allow access to your audio files to build your library."),
                 modifier = Modifier.padding(vertical = 16.dp),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,7 +157,7 @@ private fun RootContent() {
                     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 launcher.launch(perms.toTypedArray())
-            }) { Text("Grant access") }
+            }) { Text(tr("Grant access")) }
         }
         return
     }
@@ -251,7 +252,7 @@ private fun MainContent() {
                 d is Detail.OfArtist -> {
                     val a = artists.firstOrNull { it.name.equals(d.name, ignoreCase = true) }
                     DetailScreen(
-                        d.name, "${a?.songs?.size ?: 0} songs", a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding,
+                        d.name, "${a?.songs?.size ?: 0} ${tr("songs")}", a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding,
                         onBack = { detail = null },
                         hero = { ArtistAvatar(d.name, 72.dp) },
                     )
@@ -263,7 +264,7 @@ private fun MainContent() {
                     val remoteById = app.yt.remote.all().associateBy { it.id }
                     val list = p?.songIds.orEmpty().mapNotNull { songsById[it] ?: remoteById[it] }
                     DetailScreen(
-                        p?.name.orEmpty(), "${list.size} songs", list, current?.id, playing, actions, bottomPadding,
+                        p?.name.orEmpty(), "${list.size} ${tr("songs")}", list, current?.id, playing, actions, bottomPadding,
                         onBack = { detail = null },
                         onRemove = { s -> p?.let { app.playlists.removeSong(it.id, s.id) } },
                     )

@@ -40,6 +40,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     private val manualDir = File(root, "manual")
     private val cacheDir = File(root, "cache")
     private val romanDir = File(root, "roman")
+    private val transDir = File(root, "trans")
     private val sources = LyricsSources(context)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -47,6 +48,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         manualDir.mkdirs()
         cacheDir.mkdirs()
         romanDir.mkdirs()
+        transDir.mkdirs()
     }
 
     suspend fun load(song: Song, force: Boolean): LyricsUi = withContext(Dispatchers.IO) {
@@ -77,6 +79,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         cacheDir.listFiles()?.forEach { it.delete() }
         romanDir.listFiles()?.forEach { it.delete() }
+        transDir.listFiles()?.forEach { it.delete() }
     }
 
     /** Removes the saved file and cached lyrics for [song]. */
@@ -85,6 +88,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         deleteStored(cacheDir, song)
         File(cacheDir, "${song.id}.none").delete()
         File(romanDir, "${song.id}.json").delete()
+        transDir.listFiles { f -> f.name.startsWith("${song.id}_") }?.forEach { it.delete() }
     }
 
     /** Raw file content (extension, text) currently backing [song]'s lyrics, if any. */
@@ -152,6 +156,56 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
             } else l
         }
         if (!any) null else Lyrics(lines, lyrics.synced, lyrics.instrumental, lyrics.provider)
+    }
+
+    /**
+     * Translations of the lyrics into [lang] (the app language), by line index. Lyrics already in [lang]
+     * are left alone. For English the translation shipped with the lyrics is kept and only lines without
+     * one are filled in; for any other language every line is translated, because a shipped translation
+     * is not known to be in that language. Results are cached per song and language.
+     */
+    suspend fun translateOnline(song: Song, lyrics: Lyrics, lang: String): Map<Int, String>? = withContext(Dispatchers.IO) {
+        val override = lang != "en"
+        val idx = lyrics.lines.indices.filter { i ->
+            val l = lyrics.lines[i]
+            l.text.any { it.isLetter() } && (override || l.translation.isNullOrBlank())
+        }
+        if (idx.isEmpty()) return@withContext null
+        val file = File(transDir, "${song.id}_$lang.json")
+        val known = HashMap<String, String>()
+        runCatching {
+            val o = JSONObject(file.readText())
+            o.keys().forEach { known[it] = o.getString(it) }
+        }
+        if (SAME_LANGUAGE in known) return@withContext null
+        var changed = false
+        if (known.isEmpty()) {
+            // One request on a sample tells whether the song is already in the target language.
+            val sample = idx.take(6).joinToString("\n") { lyrics.lines[it].text }
+            val probe = runCatching { TranslateOnline.translate(sample, lang) }.getOrNull() ?: return@withContext null
+            if (probe.source == lang) {
+                runCatching { file.writeText(JSONObject(mapOf(SAME_LANGUAGE to "")).toString()) }
+                return@withContext null
+            }
+        }
+        val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
+        if (missing.isNotEmpty()) {
+            val gate = Semaphore(4)
+            val results = missing.map { text ->
+                ioScope.async {
+                    gate.withPermit { text to runCatching { TranslateOnline.translate(text, lang) }.getOrNull() }
+                }
+            }.awaitAll()
+            for ((t, r) in results) {
+                if (r == null) continue // network failure: try again next time
+                known[t] = if (r.source == lang || r.text.equals(t, ignoreCase = true)) "" else r.text
+                changed = true
+            }
+            if (changed) runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
+        }
+        val out = HashMap<Int, String>()
+        for (i in idx) known[lyrics.lines[i].text]?.takeIf { it.isNotBlank() }?.let { out[i] = it }
+        if (out.isEmpty()) null else out
     }
 
     // ---- local sources -----------------------------------------------------------------
@@ -269,6 +323,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         private val EXTS = listOf("ttml", "lrc", "txt")
         private const val LATE_LYRICS_SECONDS = 20
         private const val RESOLVE_TIMEOUT_MS = 12_000L
+        private const val SAME_LANGUAGE = "\u0000same"
         private const val NEGATIVE_TTL_MS = 7L * 24 * 3600 * 1000
 
         private val AUDIO_EXT = Regex("""\.(mp3|m4a|flac|ogg|oga|opus|wav|aac|alac|wma)$""", RegexOption.IGNORE_CASE)
@@ -297,5 +352,25 @@ internal object RomanizeOnline {
         val out = sb.toString().replace(Regex("\\s+"), " ").trim()
         if (out.isEmpty() || out.equals(text, ignoreCase = true)) return null
         return Romanizer.capitalize(out)
+    }
+}
+
+/** Translation through the Google Translate web endpoint; [source] is the language it detected. */
+internal object TranslateOnline {
+    class Result(val text: String, val source: String)
+
+    fun translate(text: String, target: String): Result? {
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$target&dt=t&q=${Http.enc(text)}"
+        val body = Http.get(url) ?: return null
+        val root = JSONArray(body)
+        val segments = root.optJSONArray(0) ?: return null
+        val sb = StringBuilder()
+        for (i in 0 until segments.length()) {
+            val seg = segments.optJSONArray(i) ?: continue
+            if (!seg.isNull(0)) sb.append(seg.optString(0))
+        }
+        val out = sb.toString().trim()
+        if (out.isEmpty()) return null
+        return Result(out, root.optString(2))
     }
 }

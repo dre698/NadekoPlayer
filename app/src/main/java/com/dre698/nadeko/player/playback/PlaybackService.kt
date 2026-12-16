@@ -2,7 +2,9 @@ package com.dre698.nadeko.player.playback
 
 import android.content.Intent
 import android.net.Uri
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Timeline
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -52,6 +54,23 @@ class PlaybackService : MediaSessionService() {
         // A stream that cannot be resolved or played should not stall the queue.
         player.addListener(object : Player.Listener {
             private var retriedId: String? = null
+
+            /** Resolves the stream URLs of the current and next songs ahead of time, so skipping is instant. */
+            private fun prefetchAhead() {
+                val timeline = player.currentTimeline
+                if (timeline.isEmpty) return
+                var i = player.currentMediaItemIndex
+                repeat(3) {
+                    val uri = player.getMediaItemAt(i).localConfiguration?.uri
+                    if (uri?.scheme == "ytm") uri.lastPathSegment?.let { StreamResolver.prefetch(it) }
+                    i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                    if (i == C.INDEX_UNSET) return
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = prefetchAhead()
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) = prefetchAhead()
 
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId

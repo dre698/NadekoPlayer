@@ -49,6 +49,7 @@ import com.dre698.nadeko.player.data.ArtistImages
 import com.dre698.nadeko.player.data.BoolPref
 import com.dre698.nadeko.player.nadeko
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.dre698.nadeko.player.i18n.tr
 
 @Composable
 fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
@@ -57,18 +58,39 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
     val settings = app.settings
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle("Settings")
+        ScreenTitle(tr("Settings"))
 
-        Section("Appearance") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchRow("Wallpaper colors", "Take the accent color from your wallpaper", settings.dynamicColor)
+        Section(tr("Language")) {
+            val language by settings.language.flow.collectAsStateWithLifecycle()
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(
+                    tr("App language and lyrics translation"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("en" to "English", "id" to "Bahasa Indonesia").forEach { (code, name) ->
+                        FilterChip(
+                            selected = language == code,
+                            onClick = { settings.language.set(code) },
+                            label = { Text(name) },
+                        )
+                    }
+                }
             }
-            SwitchRow("Album colors in player", "Tint the player with colors from the cover", settings.albumTheme)
+        }
+
+        Section(tr("Appearance")) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
+            }
+            SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme)
             val spec by settings.colorSpec.flow.collectAsStateWithLifecycle()
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Color spec", fontWeight = FontWeight.SemiBold)
+                Text(tr("Color spec"), fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Version of the Material color specification used to build the palette",
+                    tr("Version of the Material color specification used to build the palette"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -85,11 +107,11 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
             }
         }
 
-        Section("Player") {
-            SwitchRow("Immersive lyrics", "Hide the controls while lyrics are open and idle", settings.immersiveLyrics)
+        Section(tr("Player")) {
+            SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics)
             val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Immersive delay", fontWeight = FontWeight.SemiBold)
+                Text(tr("Immersive delay"), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.padding(top = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(3, 5, 8, 12).forEach { sec ->
@@ -97,37 +119,37 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
                     }
                 }
             }
-            SwitchRow("Keep screen on", "While lyrics are open", settings.keepScreenOnLyrics)
+            SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
         }
 
-        Section("Lyrics") {
-            SwitchRow("Fetch lyrics online", "Look up lyrics automatically when none are saved", settings.fetchOnline)
-            SwitchRow("Prefer word-synced lyrics", "Try TTML sources first for per-word timing", settings.preferTtml)
-            SwitchRow("Show translation", "When the lyrics include one", settings.showTranslation)
-            SwitchRow("Show romanization", "Written in Latin letters for CJK, Cyrillic, Hangul and more", settings.showRomanization)
-            SwitchRow("Online romanization", "Readings for Japanese kanji (uses Google Translate)", settings.onlineRomanization)
-            SwitchRow("Blur inactive lines", "Android 12 and newer", settings.blurLyrics)
-            ActionRow("Clear lyrics cache", "Removes fetched lyrics. Files you chose are kept.") {
+        Section(tr("Lyrics")) {
+            SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline)
+            SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml)
+            SwitchRow(tr("Show translation"), tr("Translated to the app language (uses Google Translate)"), settings.showTranslation)
+            SwitchRow(tr("Show romanization"), tr("Written in Latin letters for CJK, Cyrillic, Hangul and more"), settings.showRomanization)
+            SwitchRow(tr("Online romanization"), tr("Readings for Japanese kanji (uses Google Translate)"), settings.onlineRomanization)
+            SwitchRow(tr("Blur inactive lines"), tr("Android 12 and newer"), settings.blurLyrics)
+            ActionRow(tr("Clear lyrics cache"), tr("Removes fetched lyrics. Files you chose are kept.")) {
                 app.lyrics.clearAllCache {
-                    Toast.makeText(context, "Lyrics cache cleared", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Lyrics cache cleared"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
 
-        Section("Artists") {
-            SwitchRow("Artist photos", "Download photos from Deezer", settings.artistPhotos)
-            ActionRow("Artist separators", "How tags with several artists are split", onOpenArtistSeparators)
-            ActionRow("Clear artist photos", "Removes downloaded photos") {
+        Section(tr("Artists")) {
+            SwitchRow(tr("Artist photos"), tr("Download photos from Deezer"), settings.artistPhotos)
+            ActionRow(tr("Artist separators"), tr("How tags with several artists are split"), onOpenArtistSeparators)
+            ActionRow(tr("Clear artist photos"), tr("Removes downloaded photos")) {
                 ArtistImages.clear(context)
-                Toast.makeText(context, "Artist photos cleared", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Artist photos cleared"), Toast.LENGTH_SHORT).show()
             }
         }
 
-        Section("About") {
+        Section(tr("About")) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text("Nadeko Player", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    "${tr("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,20 +214,20 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("Artist separators", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            Text(tr("Artist separators"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
 
-        Section("Characters") {
+        Section(tr("Characters")) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Split wherever one of these appears", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Split wherever one of these appears"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     chars.forEach { d ->
                         InputChip(
                             selected = false,
                             onClick = { settings.artistDelimiters.set(chars - d) },
                             label = { Text("\"$d\"") },
-                            trailingIcon = { Icon(Icons.Rounded.Close, "Remove", Modifier.size(16.dp)) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, tr("Remove"), Modifier.size(16.dp)) },
                         )
                     }
                 }
@@ -215,28 +237,28 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onValueChange = { charInput = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("e.g. / or &") },
+                        placeholder = { Text(tr("e.g. / or &")) },
                     )
                     IconButton(
                         onClick = {
                             if (charInput.isNotEmpty() && charInput !in chars) settings.artistDelimiters.set(chars + charInput)
                             charInput = ""
                         },
-                    ) { Icon(Icons.Rounded.Add, "Add") }
+                    ) { Icon(Icons.Rounded.Add, tr("Add")) }
                 }
             }
         }
 
-        Section("Words") {
+        Section(tr("Words")) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Split on these words, with spaces around them", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Split on these words, with spaces around them"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     words.forEach { w ->
                         InputChip(
                             selected = false,
                             onClick = { settings.artistWordDelimiters.set(words - w) },
                             label = { Text(w) },
-                            trailingIcon = { Icon(Icons.Rounded.Close, "Remove", Modifier.size(16.dp)) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, tr("Remove"), Modifier.size(16.dp)) },
                         )
                     }
                 }
@@ -246,7 +268,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onValueChange = { wordInput = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("e.g. x or and") },
+                        placeholder = { Text(tr("e.g. x or and")) },
                     )
                     IconButton(
                         onClick = {
@@ -254,20 +276,20 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             if (w.isNotEmpty() && w !in words) settings.artistWordDelimiters.set(words + w)
                             wordInput = ""
                         },
-                    ) { Icon(Icons.Rounded.Add, "Add") }
+                    ) { Icon(Icons.Rounded.Add, tr("Add")) }
                 }
             }
         }
 
-        Section("Options") {
-            SwitchRow("Featured artists in title", "Also read \"(feat. X)\" from the song title", settings.artistFromTitle)
-            ActionRow("Reset to defaults", "Restore the default separators") {
+        Section(tr("Options")) {
+            SwitchRow(tr("Featured artists in title"), tr("Also read \"(feat. X)\" from the song title"), settings.artistFromTitle)
+            ActionRow(tr("Reset to defaults"), tr("Restore the default separators")) {
                 settings.artistDelimiters.reset()
                 settings.artistWordDelimiters.reset()
             }
         }
 
-        Section("Preview") {
+        Section(tr("Preview")) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 OutlinedTextField(value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 val parts = remember(sample, chars, words, fromTitle) {

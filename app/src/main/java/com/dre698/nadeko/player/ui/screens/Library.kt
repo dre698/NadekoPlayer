@@ -72,6 +72,7 @@ import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.data.formatTime
 import com.dre698.nadeko.player.data.rememberSongArt
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
+import com.dre698.nadeko.player.i18n.tr
 
 class LibraryActions(
     val onPlay: (List<Song>, Int) -> Unit,
@@ -147,13 +148,13 @@ fun SongRow(
             )
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Play next") }, onClick = { menu = false; actions.onPlayNext(song) })
-                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menu = false; actions.onEnqueue(song) })
-                DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; actions.onAddToPlaylist(song) })
+                DropdownMenuItem(text = { Text(tr("Play next")) }, onClick = { menu = false; actions.onPlayNext(song) })
+                DropdownMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
+                DropdownMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
                 if (onRemove != null) {
-                    DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = { menu = false; onRemove() })
+                    DropdownMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
                 }
             }
         }
@@ -221,7 +222,7 @@ fun SongsTab(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                            placeholder = { Text("Search ${songs.size} songs") },
+                            placeholder = { Text("${tr("Search")} ${songs.size} ${tr("songs")}") },
                             leadingIcon = { Icon(Icons.Rounded.Search, null) },
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
@@ -230,12 +231,12 @@ fun SongsTab(
                             query = ""
                             searching = false
                             focusManager.clearFocus()
-                        }) { Icon(Icons.Rounded.Close, "Close search") }
+                        }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        ScreenTitle("Songs", Modifier.weight(1f))
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search") }
+                        ScreenTitle(tr("Songs"), Modifier.weight(1f))
+                        IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, tr("Search")) }
                         Spacer(Modifier.width(8.dp))
                     }
                 }
@@ -246,7 +247,7 @@ fun SongsTab(
                 ) {
                     Icon(Icons.Rounded.Shuffle, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Shuffle all")
+                    Text(tr("Shuffle all"))
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -257,7 +258,7 @@ fun SongsTab(
 @Composable
 fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Albums")
+        ScreenTitle(tr("Albums"))
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
@@ -285,7 +286,7 @@ fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
 @Composable
 fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Artists")
+        ScreenTitle(tr("Artists"))
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
             items(artists, key = { it.name }) { artist ->
                 Row(
@@ -297,7 +298,7 @@ fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Uni
                     Column {
                         Text(artist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${artist.songs.size} songs",
+                            "${artist.songs.size} ${tr("songs")}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -318,11 +319,11 @@ fun PlaylistsTab(
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Playlists")
+        ScreenTitle(tr("Playlists"))
         FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
             Icon(Icons.Rounded.Add, null)
             Spacer(Modifier.width(8.dp))
-            Text("New playlist")
+            Text(tr("New playlist"))
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
@@ -340,15 +341,15 @@ fun PlaylistsTab(
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${p.songIds.size} songs",
+                            "${p.songIds.size} ${tr("songs")}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete(p) })
+                            DropdownMenuItem(text = { Text(tr("Delete")) }, onClick = { menu = false; onDelete(p) })
                         }
                     }
                 }
@@ -373,7 +374,7 @@ fun DetailScreen(
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             if (hero != null) {
                 hero()
                 Spacer(Modifier.width(14.dp))
@@ -387,12 +388,12 @@ fun DetailScreen(
             Button(onClick = { actions.onPlay(songs, 0) }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(6.dp))
-                Text("Play")
+                Text(tr("Play"))
             }
             FilledTonalButton(onClick = { actions.onShuffle(songs) }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.Shuffle, null)
                 Spacer(Modifier.width(6.dp))
-                Text("Shuffle")
+                Text(tr("Shuffle"))
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -412,12 +413,12 @@ fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New playlist") },
+        title = { Text(tr("New playlist")) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Name") })
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
         },
-        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -431,7 +432,7 @@ fun AddToPlaylistDialog(
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to playlist") },
+        title = { Text(tr("Add to playlist")) },
         text = {
             Column {
                 playlists.forEach { p ->
@@ -445,12 +446,12 @@ fun AddToPlaylistDialog(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    placeholder = { Text("New playlist name") },
+                    placeholder = { Text(tr("New playlist name")) },
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create & add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }

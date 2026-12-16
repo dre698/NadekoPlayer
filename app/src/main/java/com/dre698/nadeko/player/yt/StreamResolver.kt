@@ -74,12 +74,38 @@ object StreamResolver {
         ClientSpec("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "85", "2.0", FIREFOX_UA, {}, embed = true),
     )
 
+    private const val COOLDOWN_MS = 10L * 60 * 1000
+    private val locks = ConcurrentHashMap<String, Any>()
+    /** Clients that were refused for the whole account/device (bot check, 4xx) are skipped for a while. */
+    private val cooldown = ConcurrentHashMap<String, Long>()
+    private val prefetcher = java.util.concurrent.Executors.newFixedThreadPool(2)
+
+    private fun cached(videoId: String): Resolved? =
+        cache[videoId]?.takeIf { (_, at) -> System.currentTimeMillis() - at < TTL_MS }?.first
+
+    /** Resolves in the background so the URL is ready when the song is reached. Errors are ignored. */
+    fun prefetch(videoId: String) {
+        if (cached(videoId) != null) return
+        prefetcher.execute { runCatching { resolve(videoId) } }
+    }
+
+    /** One resolve per id at a time: playback waits for a running prefetch instead of repeating it. */
     fun resolve(videoId: String): Resolved {
-        cache[videoId]?.let { (r, at) -> if (System.currentTimeMillis() - at < TTL_MS) return r }
+        cached(videoId)?.let { return it }
+        synchronized(locks.getOrPut(videoId) { Any() }) {
+            cached(videoId)?.let { return it }
+            return resolveUncached(videoId)
+        }
+    }
+
+    private fun resolveUncached(videoId: String): Resolved {
         val reasons = StringBuilder()
         val loggedIn = auth?.cookie?.isNotEmpty() == true
         for (c in clients) {
             if (c.useAuth && !loggedIn) continue
+            val key = "${c.name}:$loggedIn"
+            if ((cooldown[key] ?: 0L) > System.currentTimeMillis()) continue
+            lastReason.remove()
             val result = runCatching { resolveInnerTube(videoId, c) }
             val r = result.getOrNull()?.takeIf { probe(it) }
             if (r != null) {
@@ -88,6 +114,9 @@ object StreamResolver {
             }
             val why = result.exceptionOrNull()?.toString() ?: lastReason.get() ?: "stream rejected (probe)"
             Log.w(TAG, "${c.name} failed for $videoId: $why")
+            if (result.exceptionOrNull() == null && (why.contains("LOGIN_REQUIRED") || why.startsWith("http 4"))) {
+                cooldown[key] = System.currentTimeMillis() + COOLDOWN_MS
+            }
             reasons.append(c.name).append(": ").append(why).append("; ")
         }
         try {

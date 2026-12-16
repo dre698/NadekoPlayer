@@ -5,6 +5,7 @@ import android.content.Context
 import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.MediaRepository
+import com.dre698.nadeko.player.i18n.I18n
 import com.dre698.nadeko.player.data.PlaylistStore
 import com.dre698.nadeko.player.lyrics.LyricsHolder
 import com.dre698.nadeko.player.playback.PlayerController
@@ -45,6 +46,9 @@ class NadekoApp : Application() {
         lyrics = LyricsHolder(this, scope, settings)
         yt = YtRepo(this, controller)
         controller.addToLibrary(yt.remote.all())
+
+        I18n.lang = settings.language.flow.value
+        scope.launch { settings.language.flow.collect { I18n.lang = it } }
 
         // Changing the artist separators re-splits the library that is already loaded.
         scope.launch {

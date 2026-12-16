@@ -62,6 +62,7 @@ import com.dre698.nadeko.player.lyrics.LyricWord
 import com.dre698.nadeko.player.lyrics.Lyrics
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import com.dre698.nadeko.player.i18n.tr
 
 private enum class LineRole { Past, Active, Future }
 
@@ -88,7 +89,7 @@ fun LyricsPane(
 ) {
     when {
         lyrics.instrumental -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Instrumental", color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Instrumental"), color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         !lyrics.synced -> PlainLyrics(lyrics, color, align, textScale, modifier)
         else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, align, textScale, modifier)
