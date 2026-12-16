@@ -37,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Favorite
+import com.dre698.nadeko.player.data.PlaylistStore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -116,6 +118,15 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Big title with a count underneath, the same header the Songs tab uses. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 fun SongRow(
     song: Song,
@@ -167,7 +178,7 @@ fun SongRow(
 }
 
 /** Rows of a list read as one card: round at both ends, nearly square in between. */
-private fun groupShape(index: Int, count: Int): Shape {
+internal fun groupShape(index: Int, count: Int): Shape {
     val top = if (index == 0) 24.dp else 6.dp
     val bottom = if (index == count - 1) 24.dp else 6.dp
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
@@ -290,25 +301,32 @@ fun SongsTab(
 @Composable
 fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(tr("Albums"))
+        ScreenHeader(tr("Albums"), "${albums.size} ${tr("albums")}")
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(albums, key = { it.id }) { album ->
-                Column(Modifier.clickable { onOpen(album) }) {
-                    SongArt(album.songs.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(28.dp), px = 384)
-                    Spacer(Modifier.height(8.dp))
-                    Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        album.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(32.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onOpen(album) }
+                        .padding(8.dp),
+                ) {
+                    SongArt(album.songs.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(24.dp), px = 384)
+                    Column(Modifier.padding(horizontal = 6.dp, vertical = 10.dp)) {
+                        Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            album.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
         }
@@ -318,14 +336,20 @@ fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
 @Composable
 fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(tr("Artists"))
+        ScreenHeader(tr("Artists"), "${artists.size} ${tr("artists")}")
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
-            items(artists, key = { it.name }) { artist ->
+            itemsIndexed(artists, key = { _, a -> a.name }) { i, artist ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(artist) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .clip(groupShape(i, artists.size))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onOpen(artist) }
+                        .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ArtistAvatar(artist.name, 56.dp)
+                    ArtistAvatar(artist.name, 52.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(artist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -351,24 +375,36 @@ fun PlaylistsTab(
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(tr("Playlists"))
-        FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+        ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}")
+        FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 12.dp).height(56.dp)) {
             Icon(Icons.Rounded.Add, null)
             Spacer(Modifier.width(8.dp))
             Text(tr("New playlist"))
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
         LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
-            items(playlists, key = { it.id }) { p ->
+            itemsIndexed(playlists, key = { _, p -> p.id }) { i, p ->
                 var menu by remember { mutableStateOf(false) }
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .clip(groupShape(i, playlists.size))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onOpen(p) }
+                        .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                    ) {
+                        Icon(
+                            if (p.id == PlaylistStore.FAVORITES_ID) Icons.Rounded.Favorite else Icons.Rounded.MusicNote,
+                            null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

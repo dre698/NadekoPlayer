@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** One queue item with its position in the player's timeline ([window]), listed in the order it will play. */
+data class QueueEntry(val window: Int, val song: Song)
+
 class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     private var controller: MediaController? = null
@@ -49,6 +52,11 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
     val queue: StateFlow<List<Song>> = _queue
+
+    private val _queueOrder = MutableStateFlow<List<QueueEntry>>(emptyList())
+
+    /** The queue in actual play order, so a shuffled queue reads top to bottom as it will sound. */
+    val queueOrder: StateFlow<List<QueueEntry>> = _queueOrder
 
     private val _queueIndex = MutableStateFlow(-1)
     val queueIndex: StateFlow<Int> = _queueIndex
@@ -160,6 +168,16 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         _positionMs.value = p.currentPosition
         val items = List(p.mediaItemCount) { p.getMediaItemAt(it) }
         _queue.value = items.mapNotNull { library[it.mediaId] }
+        val timeline = p.currentTimeline
+        val order = ArrayList<QueueEntry>()
+        if (!timeline.isEmpty) {
+            var w = timeline.getFirstWindowIndex(p.shuffleModeEnabled)
+            while (w != C.INDEX_UNSET && order.size < timeline.windowCount) {
+                library[items.getOrNull(w)?.mediaId]?.let { order += QueueEntry(w, it) }
+                w = timeline.getNextWindowIndex(w, Player.REPEAT_MODE_OFF, p.shuffleModeEnabled)
+            }
+        }
+        _queueOrder.value = order
         val idx = p.currentMediaItemIndex
         _queueIndex.value = if (idx in items.indices) idx else -1
         val song = p.currentMediaItem?.let { library[it.mediaId] }
@@ -223,6 +241,11 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     fun skipTo(index: Int) = withController {
         it.seekToDefaultPosition(index)
         it.resume()
+    }
+
+    /** Drops an upcoming or played song from the queue; the playing one stays. */
+    fun removeFromQueue(window: Int) = withController {
+        if (window in 0 until it.mediaItemCount && window != it.currentMediaItemIndex) it.removeMediaItem(window)
     }
 
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }

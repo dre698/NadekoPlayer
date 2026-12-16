@@ -125,6 +125,13 @@ import com.dre698.nadeko.player.ui.components.WavySeekBar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.widget.Toast
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.graphics.Shape
+import com.dre698.nadeko.player.playback.QueueEntry
 import kotlin.math.abs
 import com.dre698.nadeko.player.i18n.tr
 
@@ -797,30 +804,124 @@ private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPi
     }
 }
 
+private enum class QueueState { Played, Current, Upcoming }
+
+/** The queue in play order: what already played (dimmed), the current song as a pill, then what comes next. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QueueSheet(onDismiss: () -> Unit) {
     val controller = LocalContext.current.nadeko.controller
-    val queue by controller.queue.collectAsStateWithLifecycle()
+    val entries by controller.queueOrder.collectAsStateWithLifecycle()
     val index by controller.queueIndex.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding()) {
-        Text(tr("Queue"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        val state = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
-        LazyColumn(state = state) {
-            itemsIndexed(queue) { i, s ->
-                val current = i == index
-                Row(
-                    Modifier.fillMaxWidth().clickable { controller.skipTo(i) }.padding(horizontal = 24.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SongArt(s, Modifier.size(44.dp), RoundedCornerShape(14.dp), px = 128)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                        Text(s.artists.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    val shuffle by controller.shuffle.collectAsStateWithLifecycle()
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    val cur = entries.indexOfFirst { it.window == index }
+    val played = if (cur > 0) entries.subList(0, cur) else emptyList()
+    val upcoming = if (cur >= 0) entries.subList(cur + 1, entries.size) else entries
+    val total = entries.sumOf { it.song.durationMs }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+            Text(
+                buildString {
+                    append("${entries.size} ${tr("songs")}")
+                    if (total > 0) append(" · ${formatTime(total)}")
+                    if (shuffle) append(" · ${tr("Shuffle")}")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        // Open with the playing song at the top, the played ones just above it.
+        val start = if (played.isEmpty()) 0 else played.size + 1
+        val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+        LazyColumn(state = state, contentPadding = PaddingValues(bottom = navInset + 16.dp)) {
+            if (played.isNotEmpty()) {
+                item(key = "played-label") { QueueLabel(tr("Played")) }
+                itemsIndexed(played, key = { _, e -> "p${e.window}" }) { i, e ->
+                    QueueRow(e, groupShape(i, played.size), QueueState.Played, { controller.skipTo(e.window) }, null)
                 }
             }
+            if (cur >= 0) {
+                item(key = "now-label") { QueueLabel(tr("Now playing")) }
+                item(key = "now") {
+                    QueueRow(entries[cur], RoundedCornerShape(36.dp), QueueState.Current, { controller.skipTo(entries[cur].window) }, null)
+                }
+            }
+            if (upcoming.isNotEmpty()) {
+                item(key = "up-label") { QueueLabel("${tr("Up next")} · ${upcoming.size}") }
+                itemsIndexed(upcoming, key = { _, e -> "u${e.window}" }) { i, e ->
+                    QueueRow(
+                        e, groupShape(i, upcoming.size), QueueState.Upcoming,
+                        { controller.skipTo(e.window) },
+                        { controller.removeFromQueue(e.window) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueLabel(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+    val scheme = MaterialTheme.colorScheme
+    val current = state == QueueState.Current
+    val dim = if (state == QueueState.Played) 0.55f else 1f
+    val title = if (current) scheme.onSecondaryContainer else scheme.onSurface
+    val sub = if (current) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 1.dp)
+            .clip(shape)
+            .background(if (current) scheme.secondaryContainer else scheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = if (onRemove != null) 4.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SongArt(
+            entry.song,
+            Modifier.size(52.dp).alpha(dim),
+            RoundedCornerShape(if (current) 26.dp else 16.dp),
+            px = 128,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                entry.song.title,
+                color = title.copy(alpha = dim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                entry.song.artists.joinToString(", "),
+                color = sub.copy(alpha = sub.alpha * dim),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, tr("Remove from queue")) }
         }
     }
 }
