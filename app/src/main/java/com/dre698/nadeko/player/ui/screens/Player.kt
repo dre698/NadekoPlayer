@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -75,11 +74,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.dre698.nadeko.player.data.PlaylistStore
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.rounded.Lyrics as LyricsIcon
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.RowScope
+import androidx.activity.compose.BackHandler
+import android.media.MediaFormat
+import android.media.MediaExtractor
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -95,6 +106,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.data.formatTime
+import com.dre698.nadeko.player.lyrics.Lyrics
 import com.dre698.nadeko.player.lyrics.LyricsUi
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
@@ -204,9 +216,11 @@ fun FullPlayer(
     var touchTick by remember { mutableIntStateOf(0) }
     var lastTouch by remember { mutableLongStateOf(0L) }
     val lyricsSynced = (lyricsUi as? LyricsUi.Ready)?.lyrics?.synced == true
+    var staticLyrics by rememberSaveable { mutableStateOf(false) }
+    BackHandler(showLyrics) { showLyrics = false }
 
-    LaunchedEffect(showLyrics, immersiveEnabled, immersiveOff, lyricsSynced, touchTick, timeoutSec) {
-        if (showLyrics && immersiveEnabled && !immersiveOff && lyricsSynced) {
+    LaunchedEffect(showLyrics, immersiveEnabled, immersiveOff, lyricsSynced, staticLyrics, touchTick, timeoutSec) {
+        if (showLyrics && immersiveEnabled && !immersiveOff && lyricsSynced && !staticLyrics) {
             delay(timeoutSec * 1000L)
             immersive = true
         } else {
@@ -227,12 +241,12 @@ fun FullPlayer(
 
     val playingState by rememberUpdatedState(playing)
     val artCorner by animateDpAsState(
-        targetValue = if (playing) 44.dp else 28.dp,
+        targetValue = if (playing) 28.dp else 20.dp,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
         label = "artCorner",
     )
     val artScale by animateFloatAsState(
-        targetValue = if (playing) 1f else 0.9f,
+        targetValue = if (playing) 1f else 0.94f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
         label = "artScale",
     )
@@ -246,7 +260,7 @@ fun FullPlayer(
         modifier
             .fillMaxSize()
             .background(scheme.surface)
-            .background(Brush.verticalGradient(listOf(scheme.primaryContainer.copy(alpha = 0.6f), scheme.surface)))
+            .background(scheme.primaryContainer.copy(alpha = 0.4f))
             // Swallow touches so the library underneath cannot be tapped through the player.
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
@@ -266,83 +280,95 @@ fun FullPlayer(
             }
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            AnimatedVisibility(
-                visible = !immersive,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"), Modifier.size(32.dp)) }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tr("PLAYING FROM"), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            if (showLyrics) {
+                val s = song
+                AnimatedVisibility(
+                    visible = !immersive,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    if (s != null) NowPlayingPill(s, onClick = { showLyrics = false })
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
+                    if (s != null) {
+                        LyricsBlock(s, playing, immersive, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !immersive,
+                    enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                ) {
+                    LyricsControls(
+                        playing = playingState,
+                        synced = lyricsSynced,
+                        static = staticLyrics,
+                        onStatic = { staticLyrics = it },
+                        onBack = { showLyrics = false },
+                        onMore = { showLyricsMenu = true },
+                    )
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MorphIconButton(onClick = onCollapse, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 48.dp, height = 48.dp) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                        Text(tr("Now Playing"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(
                             song?.album.orEmpty(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = { onShowQueueChange(true) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue")) }
-                }
-            }
-
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Crossfade(targetState = showLyrics, label = "artOrLyrics") { lyricsMode ->
-                    val s = song
-                    if (s == null) {
-                        Box(Modifier.fillMaxSize())
-                    } else if (lyricsMode) {
-                        LyricsBlock(s, playing, immersive, lyricsScale, onMore = { showLyricsMenu = true }, onChooseFile = { picker.launch(arrayOf("*/*")) })
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            val artShape = RoundedCornerShape(artCorner)
-                            SongArt(
-                                s,
-                                Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .graphicsLayer {
-                                        translationX = dragX.value
-                                        rotationZ = dragX.value / 80f
-                                        scaleX = artScale
-                                        scaleY = artScale
-                                    }
-                                    .draggable(
-                                        state = artDrag,
-                                        orientation = Orientation.Horizontal,
-                                        onDragStopped = { v ->
-                                            val dx = dragX.value
-                                            if (dx < -swipeThreshold || v < -1800f) controller.next()
-                                            else if (dx > swipeThreshold || v > 1800f) controller.skipPrevious()
-                                            scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
-                                        },
-                                    )
-                                    .shadow(elevation = 24.dp, shape = artShape, clip = false),
-                                artShape,
-                                px = 800,
-                            )
-                        }
+                    MorphIconButton(onClick = { onShowQueueChange(true) }, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue"))
                     }
                 }
-            }
 
-            AnimatedVisibility(
-                visible = !immersive,
-                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
-            ) {
-                Column {
-                    val artists = song?.artists.orEmpty()
-                    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    val s = song
+                    if (s != null) {
+                        val artShape = RoundedCornerShape(artCorner)
+                        SongArt(
+                            s,
+                            Modifier
+                                .aspectRatio(1f)
+                                .graphicsLayer {
+                                    translationX = dragX.value
+                                    rotationZ = dragX.value / 80f
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                }
+                                .draggable(
+                                    state = artDrag,
+                                    orientation = Orientation.Horizontal,
+                                    onDragStopped = { v ->
+                                        val dx = dragX.value
+                                        if (dx < -swipeThreshold || v < -1800f) controller.next()
+                                        else if (dx > swipeThreshold || v > 1800f) controller.skipPrevious()
+                                        scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
+                                    },
+                                )
+                                .shadow(elevation = 16.dp, shape = artShape, clip = false),
+                            artShape,
+                            px = 800,
+                        )
+                    }
+                }
+
+                val artists = song?.artists.orEmpty()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(song?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
                         Text(
                             artists.joinToString(", "),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium,
-                            color = scheme.primary,
+                            color = scheme.onSurfaceVariant,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -351,53 +377,54 @@ fun FullPlayer(
                                 },
                         )
                     }
-
-                    SeekSection()
-
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        MorphIconButton(onClick = controller::previous, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, width = 72.dp, height = 64.dp) {
-                            Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(30.dp))
-                        }
-                        MorphIconButton(
-                            onClick = controller::togglePlay,
-                            container = scheme.primary,
-                            content = scheme.onPrimary,
-                            width = 112.dp,
-                            height = 80.dp,
-                            restCorner = if (playingState) 24.dp else 40.dp,
-                        ) {
-                            Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(38.dp))
-                        }
-                        MorphIconButton(onClick = controller::next, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, width = 72.dp, height = 64.dp) {
-                            Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(30.dp))
-                        }
+                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer) {
+                        Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
                     }
+                }
 
-                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        MorphIconButton(
-                            onClick = controller::toggleShuffle,
-                            container = if (shuffle) scheme.primary else scheme.surfaceContainerHighest,
-                            content = if (shuffle) scheme.onPrimary else scheme.onSurfaceVariant,
-                            width = 56.dp,
-                            height = 48.dp,
-                            restCorner = if (shuffle) 14.dp else 24.dp,
-                        ) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
-                        MorphIconButton(
-                            onClick = { showLyrics = !showLyrics },
-                            container = if (showLyrics) scheme.primary else scheme.surfaceContainerHighest,
-                            content = if (showLyrics) scheme.onPrimary else scheme.onSurfaceVariant,
-                            width = 96.dp,
-                            height = 48.dp,
-                            restCorner = if (showLyrics) 14.dp else 24.dp,
-                        ) { Text(tr("Lyrics"), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
-                        MorphIconButton(
-                            onClick = controller::cycleRepeat,
-                            container = if (repeat != Player.REPEAT_MODE_OFF) scheme.primary else scheme.surfaceContainerHighest,
-                            content = if (repeat != Player.REPEAT_MODE_OFF) scheme.onPrimary else scheme.onSurfaceVariant,
-                            width = 56.dp,
-                            height = 48.dp,
-                            restCorner = if (repeat != Player.REPEAT_MODE_OFF) 14.dp else 24.dp,
-                        ) { Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat")) }
+                Spacer(Modifier.height(8.dp))
+                SeekSection(song)
+
+                Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MorphIconButton(onClick = controller::previous, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, modifier = Modifier.weight(1f), height = 88.dp) {
+                        Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(32.dp))
+                    }
+                    MorphIconButton(
+                        onClick = controller::togglePlay,
+                        container = scheme.primary,
+                        content = scheme.onPrimary,
+                        modifier = Modifier.weight(1f),
+                        height = 88.dp,
+                        restCorner = if (playingState) 28.dp else 44.dp,
+                    ) {
+                        Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(40.dp))
+                    }
+                    MorphIconButton(onClick = controller::next, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, modifier = Modifier.weight(1f), height = 88.dp) {
+                        Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(32.dp))
+                    }
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                        .clip(RoundedCornerShape(36.dp))
+                        .background(scheme.surfaceContainerLow)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ToggleSegment(shuffle, controller::toggleShuffle) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
+                    ToggleSegment(repeat != Player.REPEAT_MODE_OFF, controller::cycleRepeat) {
+                        Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat"))
+                    }
+                    val s = song
+                    // Playlists hold local songs only.
+                    if (s != null && s.videoId == null) {
+                        val playlists by app.playlists.playlists.collectAsStateWithLifecycle()
+                        val favorite = playlists.any { it.id == PlaylistStore.FAVORITES_ID && s.id in it.songIds }
+                        ToggleSegment(favorite, { app.playlists.toggleFavorite(s.id, tr("Favorites")) }) {
+                            Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, tr("Favorite"))
+                        }
                     }
                 }
             }
@@ -437,19 +464,159 @@ fun FullPlayer(
 }
 
 @Composable
-private fun SeekSection() {
+private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    MorphIconButton(
+        onClick = onClick,
+        container = if (active) scheme.primary else scheme.surfaceContainerHighest,
+        content = if (active) scheme.onPrimary else scheme.onSurfaceVariant,
+        modifier = Modifier.weight(1f),
+        height = 56.dp,
+        restCorner = if (active) 28.dp else 14.dp,
+        icon = icon,
+    )
+}
+
+@Composable
+private fun NowPlayingPill(song: Song, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = RoundedCornerShape(40.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.padding(top = 8.dp)) {
+        Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            SongArt(song, Modifier.size(48.dp), RoundedCornerShape(24.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                Text(
+                    song.artists.joinToString(", "),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsControls(
+    playing: Boolean,
+    synced: Boolean,
+    static: Boolean,
+    onStatic: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onMore: () -> Unit,
+) {
     val controller = LocalContext.current.nadeko.controller
     val position by controller.positionMs.collectAsStateWithLifecycle()
     val duration by controller.durationMs.collectAsStateWithLifecycle()
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MorphIconButton(
+                onClick = controller::togglePlay,
+                container = scheme.primary,
+                content = scheme.onPrimary,
+                width = 72.dp,
+                height = 72.dp,
+                restCorner = if (playing) 22.dp else 36.dp,
+            ) {
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) tr("Pause") else tr("Play"), Modifier.size(34.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Surface(shape = RoundedCornerShape(36.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
+                WavySeekBar(
+                    progress = if (duration > 0) position.toFloat() / duration else 0f,
+                    isPlaying = playing,
+                    onSeek = { f -> controller.seekTo((f * duration).toLong()) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            MorphIconButton(onClick = onBack, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 52.dp, height = 52.dp) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"))
+            }
+            if (synced) {
+                listOf(false to tr("Synced"), true to tr("Static")).forEach { (value, label) ->
+                    val selected = static == value
+                    MorphIconButton(
+                        onClick = { onStatic(value) },
+                        container = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+                        content = if (selected) scheme.onPrimary else scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        height = 52.dp,
+                        restCorner = if (selected) 26.dp else 12.dp,
+                    ) { Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            MorphIconButton(onClick = onMore, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 52.dp, height = 52.dp) {
+                Icon(Icons.Rounded.MoreVert, tr("Lyrics options"))
+            }
+        }
+    }
+}
+
+/** Sample rate, bitrate and codec of a local file, e.g. "44.1 kHz • 785 kbps • FLAC". */
+private fun audioInfo(context: Context, song: Song): String? {
+    if (song.videoId != null) return null
+    val extractor = MediaExtractor()
+    return try {
+        extractor.setDataSource(context, song.uri, null)
+        val format = (0 until extractor.trackCount)
+            .map(extractor::getTrackFormat)
+            .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            ?: return null
+        val rate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+            "%.1f kHz".format(java.util.Locale.ROOT, format.getInteger(MediaFormat.KEY_SAMPLE_RATE) / 1000f)
+        } else null
+        // Lossless files rarely declare a bitrate, so fall back to file size over duration.
+        val size = song.path?.let { java.io.File(it).length() } ?: 0L
+        val bps = when {
+            format.containsKey(MediaFormat.KEY_BIT_RATE) -> format.getInteger(MediaFormat.KEY_BIT_RATE).toLong()
+            song.durationMs > 0 -> size * 8000 / song.durationMs
+            else -> 0L
+        }
+        val codec = when (val mime = format.getString(MediaFormat.KEY_MIME).orEmpty().removePrefix("audio/")) {
+            "mpeg" -> "MP3"
+            "mp4a-latm" -> "AAC"
+            "raw" -> "PCM"
+            else -> mime.uppercase(java.util.Locale.ROOT)
+        }
+        listOfNotNull(rate, if (bps > 0) "${bps / 1000} kbps" else null, codec).joinToString(" • ")
+    } catch (e: Exception) {
+        null
+    } finally {
+        extractor.release()
+    }
+}
+
+@Composable
+private fun SeekSection(song: Song?) {
+    val context = LocalContext.current
+    val controller = context.nadeko.controller
+    val position by controller.positionMs.collectAsStateWithLifecycle()
+    val duration by controller.durationMs.collectAsStateWithLifecycle()
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
+    val info by produceState<String?>(null, song?.id) {
+        value = null
+        value = song?.let { withContext(Dispatchers.IO) { audioInfo(context, it) } }
+    }
     Column(Modifier.fillMaxWidth()) {
         WavySeekBar(
             progress = if (duration > 0) position.toFloat() / duration else 0f,
             isPlaying = playing,
             onSeek = { f -> controller.seekTo((f * duration).toLong()) },
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(position), style = MaterialTheme.typography.labelMedium)
+            info?.let {
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
             Text(formatTime(duration), style = MaterialTheme.typography.labelMedium)
         }
     }
@@ -461,8 +628,8 @@ private fun LyricsBlock(
     song: Song,
     playing: Boolean,
     immersive: Boolean,
+    static: Boolean,
     textScale: Float,
-    onMore: () -> Unit,
     onChooseFile: () -> Unit,
 ) {
     val app = LocalContext.current.nadeko
@@ -485,20 +652,20 @@ private fun LyricsBlock(
 
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = !immersive, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = (ui as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, tr("Lyrics options")) }
-            }
+            Text(
+                text = (ui as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (val state = ui) {
                 is LyricsUi.Ready -> LyricsPane(
-                    lyrics = state.lyrics,
+                    lyrics = remember(state.lyrics, static) {
+                        val l = state.lyrics
+                        if (static) Lyrics(l.lines, false, l.instrumental, l.provider) else l
+                    },
                     positionMs = position,
                     isPlaying = playing,
                     onSeek = { app.controller.seekTo((it - offsetState.value).coerceAtLeast(0L)) },

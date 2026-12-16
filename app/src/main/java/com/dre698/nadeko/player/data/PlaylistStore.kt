@@ -30,6 +30,15 @@ class PlaylistStore(context: Context) {
         _playlists.value.map { if (it.id == id) it.copy(songIds = it.songIds - songId) else it }
     )
 
+    fun toggleFavorite(songId: Long, name: String) {
+        val fav = _playlists.value.firstOrNull { it.id == FAVORITES_ID }
+        when {
+            fav == null -> update(_playlists.value + Playlist(FAVORITES_ID, name, listOf(songId)))
+            songId in fav.songIds -> removeSong(FAVORITES_ID, songId)
+            else -> addSong(FAVORITES_ID, songId)
+        }
+    }
+
     private fun update(list: List<Playlist>) {
         _playlists.value = list
         runCatching {
@@ -50,4 +59,8 @@ class PlaylistStore(context: Context) {
             Playlist(o.getString("id"), o.getString("name"), List(songs.length()) { songs.getLong(it) })
         }
     }.getOrDefault(emptyList())
+
+    companion object {
+        const val FAVORITES_ID = "favorites"
+    }
 }
