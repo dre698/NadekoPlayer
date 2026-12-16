@@ -1,0 +1,328 @@
+package com.dre698.nadeko.player.lyrics
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.math.abs
+
+internal data class Query(val artist: String, val title: String, val album: String, val durationSec: Int)
+
+/** A lyric hit. [raw]/[ext] are what gets cached on disk (null for results that are not cached). */
+internal class Found(val lyrics: Lyrics, val ext: String?, val raw: String?)
+
+internal class Source(val name: String, val core: Boolean, val run: (Query) -> Found?)
+
+internal object Http {
+    const val USER_AGENT = "NadekoPlayer/1.0 (personal use)"
+    const val BROWSER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+
+    class Status(val code: Int, url: String) : IOException("http $code $url")
+
+    fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    /** Returns the body, or null on 404. Throws on any other failure. */
+    fun get(
+        url: String,
+        accept: String = "application/json",
+        agent: String = USER_AGENT,
+        headers: Map<String, String> = emptyMap(),
+        maxBytes: Int = 2 * 1024 * 1024,
+    ): String? {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8000
+            c.readTimeout = 12000
+            c.setRequestProperty("User-Agent", agent)
+            c.setRequestProperty("Accept", accept)
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            val code = c.responseCode
+            if (code == 404) return null
+            if (code !in 200..299) throw Status(code, url)
+            c.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > maxBytes) throw IOException("response too large: $url")
+                }
+                return out.toString("UTF-8")
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+}
+
+/**
+ * Online lyric sources, modelled on exteraless: Better Lyrics, Apple Music (through Paxsenix),
+ * Binimum and LyricsPlus give word-level timing; LRCLIB is the line-level fallback. They run in
+ * parallel and the best result wins.
+ */
+internal class LyricsSources(context: Context) {
+
+    private val tokenFile = File(context.cacheDir, "lyrics_apple_token")
+    @Volatile private var appleToken: String? = null
+    private val tokenLock = Any()
+
+    fun all(includeTtml: Boolean): List<Source> = buildList {
+        if (includeTtml) {
+            add(Source("Better Lyrics", false, this::betterLyrics))
+            add(Source("Apple Music", false, this::paxsenix))
+            add(Source("Binimum", false, this::binimum))
+            add(Source("LyricsPlus", false, this::lyricsPlus))
+        }
+        add(Source("LRCLIB", true, this::lrclib))
+    }
+
+    // ---- Better Lyrics ----------------------------------------------------------------
+
+    private fun betterLyrics(q: Query): Found? {
+        if (q.artist.isEmpty()) return null
+        val url = StringBuilder("https://lyrics-api.boidu.dev/getLyrics?s=${Http.enc(q.title)}&a=${Http.enc(q.artist)}")
+        if (q.durationSec > 0) url.append("&d=${q.durationSec}")
+        if (q.album.isNotEmpty()) url.append("&al=${Http.enc(q.album)}")
+        val body = Http.get(url.toString()) ?: return null
+        val ttml = JSONObject(body).optStringOrNull("ttml") ?: return null
+        return ttmlFound(ttml, "TTML · Better Lyrics")
+    }
+
+    // ---- Apple Music via Paxsenix -----------------------------------------------------
+
+    private fun paxsenix(q: Query): Found? {
+        if (q.artist.isEmpty()) return null
+        val songs = searchApple(q.title.replace(PARENTHESES, "") + " " + q.artist) ?: return null
+        var best: Found? = null
+        var tried = 0
+        for (i in 0 until songs.length()) {
+            if (tried >= 2) break
+            val song = songs.optJSONObject(i) ?: continue
+            val a = song.optJSONObject("attributes") ?: continue
+            if (!sameTrack(q, a.optString("name"), a.optString("artistName"), (a.optLong("durationInMillis") / 1000).toInt())) continue
+            tried++
+            val body = Http.get("https://lyrics.paxsenix.org/apple-music/lyrics?id=${Http.enc(song.optString("id"))}") ?: continue
+            val found = fromPaxsenix(JSONObject(body))
+            if (found != null && (best == null || rank(found.lyrics) > rank(best.lyrics))) best = found
+            if (best?.lyrics?.wordSynced == true) break
+        }
+        return best
+    }
+
+    private fun fromPaxsenix(o: JSONObject): Found? {
+        val label = "TTML · Apple Music"
+        ttmlFound(o.optStringOrNull("ttmlContent"), label)?.let { return it }
+        o.optStringOrNull("elrc")?.let { elrc ->
+            LrcParser.parse(elrc, "LRC · Apple Music")?.takeIf { it.synced }?.let { return Found(it, "lrc", elrc) }
+        }
+        val content = o.optJSONArray("content")
+        if (o.optString("type").equals("Syllable", true) && content != null) {
+            val lines = ArrayList<LyricLine>()
+            for (i in 0 until content.length()) {
+                val line = content.optJSONObject(i) ?: continue
+                val parts = line.optJSONArray("text") ?: continue
+                if (line.optBoolean("background", false)) continue
+                val b = LineBuilder()
+                for (j in 0 until parts.length()) {
+                    val p = parts.optJSONObject(j) ?: continue
+                    b.add(p.optString("text"), p.optLong("timestamp"), p.optLong("endtime"))
+                    if (!p.optBoolean("part", false)) b.space()
+                }
+                if (b.hasWords()) lines += b.build(line.optLong("timestamp"))
+            }
+            if (lines.isNotEmpty()) {
+                Lyrics.fromTimed(lines, label)?.let { return Found(it, "ttml", TtmlWriter.write(lines)) }
+            }
+        }
+        return null
+    }
+
+    private fun searchApple(term: String): JSONArray? {
+        val url = "https://amp-api.music.apple.com/v1/catalog/us/search?term=${Http.enc(term)}&types=songs&limit=10&l=en-US&platform=web"
+        fun call(token: String) = Http.get(
+            url,
+            agent = Http.BROWSER_AGENT,
+            headers = mapOf(
+                "Authorization" to "Bearer $token",
+                "Origin" to "https://music.apple.com",
+                "Referer" to "https://music.apple.com/",
+            ),
+        )
+        val body = try {
+            call(appleToken(false))
+        } catch (e: Http.Status) {
+            if (e.code != 401) throw e
+            call(appleToken(true))
+        } ?: return null
+        return JSONObject(body).optJSONObject("results")?.optJSONObject("songs")?.optJSONArray("data")
+    }
+
+    private fun appleToken(refresh: Boolean): String {
+        if (!refresh) appleToken?.let { return it }
+        return synchronized(tokenLock) {
+            val cached = if (refresh) null else appleToken
+                ?: runCatching { tokenFile.takeIf { it.isFile }?.readText()?.trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            if (cached != null) {
+                appleToken = cached
+                return@synchronized cached
+            }
+            val page = Http.get("https://beta.music.apple.com", "text/html", Http.BROWSER_AGENT) ?: throw IOException("apple page")
+            val script = APPLE_SCRIPT.find(page)?.value ?: throw IOException("apple script not found")
+            val code = Http.get("https://beta.music.apple.com$script", "*/*", Http.BROWSER_AGENT, maxBytes = 8 * 1024 * 1024)
+                ?: throw IOException("apple script")
+            val token = JWT.find(code)?.value ?: throw IOException("apple token not found")
+            appleToken = token
+            runCatching { tokenFile.writeText(token) }
+            token
+        }
+    }
+
+    // ---- Binimum ----------------------------------------------------------------------
+
+    private fun binimum(q: Query): Found? {
+        if (q.artist.isEmpty()) return null
+        val url = StringBuilder("https://lyrics-api.binimum.org/?track=${Http.enc(q.title)}&artist=${Http.enc(q.artist)}")
+        if (q.album.isNotEmpty()) url.append("&album=${Http.enc(q.album)}")
+        if (q.durationSec > 0) url.append("&duration=${q.durationSec}")
+        val results = JSONObject(Http.get(url.toString()) ?: return null).optJSONArray("results") ?: return null
+        var word: String? = null
+        var line: String? = null
+        for (i in 0 until results.length()) {
+            val r = results.optJSONObject(i) ?: continue
+            val link = r.optStringOrNull("lyricsUrl") ?: continue
+            if (!link.startsWith("https://")) continue
+            if (!sameTrack(q, r.optString("track_name"), r.optString("artist_name"), r.optInt("duration"))) continue
+            val timing = r.optString("timing_type")
+            if (word == null && timing.equals("word", true)) word = link
+            else if (line == null && timing.equals("line", true)) line = link
+        }
+        val link = word ?: line ?: return null
+        return ttmlFound(Http.get(link, "application/ttml+xml"), "TTML · Binimum")
+    }
+
+    // ---- LyricsPlus -------------------------------------------------------------------
+
+    private fun lyricsPlus(q: Query): Found? {
+        if (q.artist.isEmpty()) return null
+        val url = StringBuilder("https://lyricsplus.binimum.org/v2/lyrics/get?title=${Http.enc(q.title)}&artist=${Http.enc(q.artist)}")
+        if (q.durationSec > 0) url.append("&duration=${q.durationSec}")
+        if (q.album.isNotEmpty()) url.append("&album=${Http.enc(q.album)}")
+        val o = JSONObject(Http.get(url.toString()) ?: return null)
+        val rows = o.optJSONArray("lyrics") ?: return null
+        val type = o.optString("type")
+        val words = type.equals("Word", true)
+        if (!words && !type.equals("Line", true)) return null
+        val lines = ArrayList<LyricLine>()
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val time = row.optLong("time")
+            val syl = if (words) row.optJSONArray("syllabus") else null
+            val b = LineBuilder()
+            if (syl != null) {
+                for (j in 0 until syl.length()) {
+                    val s = syl.optJSONObject(j) ?: continue
+                    if (s.optBoolean("isBackground", false)) continue
+                    val start = s.optLong("time")
+                    b.add(s.optString("text"), start, start + s.optLong("duration"))
+                }
+            }
+            if (b.hasWords()) lines += b.build(time)
+            else if (!words) lines += LyricLine(time, row.optString("text").trim())
+        }
+        if (lines.isEmpty()) return null
+        val lyrics = Lyrics.fromTimed(lines, "TTML · LyricsPlus") ?: return null
+        return Found(lyrics, "ttml", TtmlWriter.write(lines))
+    }
+
+    // ---- LRCLIB -----------------------------------------------------------------------
+
+    private class LrcHit(val synced: String?, val plain: String?, val instrumental: Boolean)
+
+    private fun lrclib(q: Query): Found? {
+        val hit = lrclibHit(q) ?: return null
+        if (hit.instrumental) return Found(Lyrics.instrumental("LRCLIB"), null, null)
+        LrcParser.parse(hit.synced, "LRCLIB")?.takeIf { it.synced }?.let { return Found(it, "lrc", hit.synced) }
+        val plain = Lyrics.plain(hit.plain, "LRCLIB") ?: return null
+        return Found(plain, "txt", hit.plain)
+    }
+
+    private fun lrclibHit(q: Query): LrcHit? {
+        val base = "https://lrclib.net/api"
+        if (q.artist.isNotEmpty()) {
+            val url = StringBuilder("$base/get?artist_name=${Http.enc(q.artist)}&track_name=${Http.enc(q.title)}")
+            if (q.album.isNotEmpty()) url.append("&album_name=${Http.enc(q.album)}")
+            if (q.durationSec > 0) url.append("&duration=${q.durationSec}")
+            Http.get(url.toString())?.let { body -> toHit(JSONObject(body))?.let { return it } }
+        }
+        val search = StringBuilder("$base/search?track_name=${Http.enc(q.title)}")
+        if (q.artist.isNotEmpty()) search.append("&artist_name=${Http.enc(q.artist)}")
+        val arr = JSONArray(Http.get(search.toString()) ?: return null)
+        var best: LrcHit? = null
+        var bestScore = Int.MIN_VALUE
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val hit = toHit(o) ?: continue
+            var score = if (!hit.synced.isNullOrBlank()) 40 else 0
+            if (q.durationSec > 0 && o.has("duration")) {
+                val diff = abs(Math.round(o.optDouble("duration", 0.0)).toInt() - q.durationSec)
+                score -= if (diff <= 5) diff else 20 + minOf(diff, 60)
+            }
+            if (score > bestScore) {
+                bestScore = score
+                best = hit
+            }
+        }
+        return best
+    }
+
+    private fun toHit(o: JSONObject): LrcHit? {
+        val synced = o.optStringOrNull("syncedLyrics")
+        val plain = o.optStringOrNull("plainLyrics")
+        val instrumental = o.optBoolean("instrumental", false)
+        return if (synced == null && plain == null && !instrumental) null else LrcHit(synced, plain, instrumental)
+    }
+
+    // ---- shared -----------------------------------------------------------------------
+
+    private fun ttmlFound(ttml: String?, label: String): Found? {
+        if (ttml.isNullOrBlank()) return null
+        val lyrics = TtmlParser.parse(ttml, label) ?: return null
+        return Found(lyrics, "ttml", ttml)
+    }
+
+    private fun sameTrack(q: Query, title: String?, artist: String?, seconds: Int): Boolean {
+        if (title.isNullOrEmpty() || artist.isNullOrEmpty() || q.artist.isEmpty()) return false
+        if (q.durationSec > 0 && seconds > 0 && abs(q.durationSec - seconds) > 5) return false
+        val wanted = wordKey(q.title.replace(PARENTHESES, ""))
+        val actual = wordKey(title.replace(PARENTHESES, ""))
+        if (wanted.isEmpty() || actual.isEmpty() || !(wanted.contains(actual) || actual.contains(wanted))) return false
+        val wa = wordKey(q.artist)
+        val aa = wordKey(artist)
+        return wa.isNotEmpty() && aa.isNotEmpty() && (wa.contains(aa) || aa.contains(wa))
+    }
+
+    private fun wordKey(s: String) = NOT_WORD.replace(s.lowercase(), "")
+
+    companion object {
+        private val APPLE_SCRIPT = Regex("""/assets/index~[^/"']+\.js""")
+        private val JWT = Regex("""eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+""")
+        private val PARENTHESES = Regex("""\s*[(\[][^)\]]*[)\]]""")
+        private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+
+        fun rank(l: Lyrics): Int = when {
+            l.wordSynced -> 3
+            l.synced || l.instrumental -> 2
+            else -> 1
+        }
+
+        private fun JSONObject.optStringOrNull(name: String): String? =
+            if (isNull(name)) null else optString(name, "").takeIf { it.isNotBlank() }
+    }
+}

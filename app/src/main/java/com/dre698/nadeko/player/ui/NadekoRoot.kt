@@ -4,13 +4,25 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import com.dre698.nadeko.player.ui.theme.AlbumTheme
+import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,11 +81,13 @@ import com.dre698.nadeko.player.ui.screens.MiniPlayer
 import com.dre698.nadeko.player.ui.screens.PlaylistsTab
 import com.dre698.nadeko.player.ui.screens.SettingsScreen
 import com.dre698.nadeko.player.ui.screens.SongsTab
+import com.dre698.nadeko.player.ui.components.ArtistAvatar
 
 private sealed interface Detail {
     data class OfAlbum(val id: Long) : Detail
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
+    data object ArtistSeparators : Detail
 }
 
 private val destinations = listOf(
@@ -157,6 +171,37 @@ private fun MainContent() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val expansion = remember { Animatable(if (expanded) 1f else 0f) }
+    val backAnim = remember { Animatable(0f) }
+    var containerH by remember { mutableFloatStateOf(1f) }
+    val sheetVisible by remember { derivedStateOf { expansion.value > 0.001f } }
+    fun setExpanded(target: Boolean, velocity: Float = 0f) {
+        expanded = target
+        scope.launch {
+            expansion.animateTo(
+                if (target) 1f else 0f,
+                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                initialVelocity = velocity,
+            )
+        }
+    }
+    val sheetDrag = rememberDraggableState { delta ->
+        scope.launch { expansion.snapTo((expansion.value - delta / containerH).coerceIn(0f, 1f)) }
+    }
+    val sheetDragModifier = Modifier.draggable(
+        state = sheetDrag,
+        orientation = Orientation.Vertical,
+        onDragStopped = { v ->
+            val f = -v / containerH
+            val target = when {
+                f > 1.2f -> true
+                f < -1.2f -> false
+                else -> expansion.value > 0.5f
+            }
+            setExpanded(target, f)
+        },
+    )
     var addTarget by remember { mutableStateOf<Song?>(null) }
 
     val albums = remember(songs) {
@@ -165,7 +210,13 @@ private fun MainContent() {
             .sortedBy { it.name.lowercase() }
     }
     val artists = remember(songs) {
-        songs.groupBy { it.artist }.map { (n, l) -> Artist(n, l) }.sortedBy { it.name.lowercase() }
+        val byKey = LinkedHashMap<String, Pair<String, MutableList<Song>>>()
+        for (song in songs) {
+            for (name in song.artists.distinctBy { it.lowercase() }) {
+                byKey.getOrPut(name.lowercase()) { name to mutableListOf() }.second += song
+            }
+        }
+        byKey.values.map { (n, l) -> Artist(n, l) }.sortedBy { it.name.lowercase() }
     }
     val songsById = remember(songs) { songs.associateBy { it.id } }
 
@@ -184,7 +235,7 @@ private fun MainContent() {
     val barBlock = navInset + 12.dp + 64.dp
     val bottomPadding = barBlock + if (current != null) 104.dp else 16.dp
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { containerH = it.height.toFloat().coerceAtLeast(1f) }) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
             val d = detail
             when {
@@ -193,9 +244,14 @@ private fun MainContent() {
                     DetailScreen(a?.name.orEmpty(), a?.artist.orEmpty(), a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding, { detail = null })
                 }
                 d is Detail.OfArtist -> {
-                    val a = artists.firstOrNull { it.name == d.name }
-                    DetailScreen(d.name, "${a?.songs?.size ?: 0} songs", a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding, { detail = null })
+                    val a = artists.firstOrNull { it.name.equals(d.name, ignoreCase = true) }
+                    DetailScreen(
+                        d.name, "${a?.songs?.size ?: 0} songs", a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding,
+                        onBack = { detail = null },
+                        hero = { ArtistAvatar(d.name, 72.dp) },
+                    )
                 }
+                d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = null }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val list = p?.songIds.orEmpty().mapNotNull { songsById[it] }
@@ -215,16 +271,22 @@ private fun MainContent() {
                     onCreate = { app.playlists.create(it) },
                     onDelete = { app.playlists.delete(it.id) },
                 )
-                else -> SettingsScreen(bottomPadding)
+                else -> SettingsScreen(bottomPadding, onOpenArtistSeparators = { detail = Detail.ArtistSeparators })
             }
         }
 
         current?.let { s ->
-            MiniPlayer(
-                s,
-                onExpand = { expanded = true },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = barBlock + 8.dp),
-            )
+            AlbumTheme(s) {
+                MiniPlayer(
+                    s,
+                    onExpand = { setExpanded(true) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 8.dp)
+                        .graphicsLayer { alpha = (1f - expansion.value * 2f).coerceIn(0f, 1f) }
+                        .then(sheetDragModifier),
+                )
+            }
         }
 
         FloatingNavBar(
@@ -234,20 +296,55 @@ private fun MainContent() {
                 tab = it
                 detail = null
             },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = navInset + 12.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 24.dp, end = 24.dp, bottom = navInset + 12.dp)
+                .graphicsLayer { translationY = expansion.value * (navInset.toPx() + 100.dp.toPx()) },
         )
 
-        AnimatedVisibility(
-            visible = expanded && current != null,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-        ) {
-            FullPlayer(onCollapse = { expanded = false })
+        if (sheetVisible && current != null) {
+            AlbumTheme(current) {
+                FullPlayer(
+                    onCollapse = { setExpanded(false) },
+                    onOpenArtist = { name ->
+                        setExpanded(false)
+                        tab = 2
+                        detail = Detail.OfArtist(name)
+                    },
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val f = expansion.value
+                            val b = backAnim.value
+                            val s = 1f - 0.1f * b
+                            translationY = (1f - f) * size.height + b * 24.dp.toPx()
+                            scaleX = s
+                            scaleY = s
+                            val corner = (1f - f).coerceIn(0f, 1f) * 40.dp.toPx() + b * 32.dp.toPx()
+                            shape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = b * 32.dp.toPx(), bottomStart = b * 32.dp.toPx())
+                            clip = true
+                        }
+                        .then(sheetDragModifier),
+                )
+            }
         }
     }
 
-    BackHandler(enabled = expanded) { expanded = false }
-    BackHandler(enabled = !expanded && detail != null) { detail = null }
+    PredictiveBackHandler(enabled = !sheetVisible && detail != null) { progress ->
+        try {
+            progress.collect { }
+            detail = null
+        } catch (e: CancellationException) {
+        }
+    }
+    PredictiveBackHandler(enabled = sheetVisible) { progress ->
+        try {
+            progress.collect { backAnim.snapTo(it.progress) }
+            setExpanded(false)
+            scope.launch { backAnim.animateTo(0f, tween(250)) }
+        } catch (e: CancellationException) {
+            scope.launch { backAnim.animateTo(0f, tween(200)) }
+        }
+    }
 
     addTarget?.let { song ->
         AddToPlaylistDialog(

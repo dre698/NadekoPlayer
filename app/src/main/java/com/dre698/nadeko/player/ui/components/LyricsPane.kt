@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dre698.nadeko.player.lyrics.LyricLine
@@ -82,25 +83,28 @@ fun LyricsPane(
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
     blurInactive: Boolean = true,
+    align: TextAlign = TextAlign.Start,
+    textScale: Float = 1f,
 ) {
     when {
         lyrics.instrumental -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("Instrumental", color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
-        !lyrics.synced -> PlainLyrics(lyrics, color, modifier)
-        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, modifier)
+        !lyrics.synced -> PlainLyrics(lyrics, color, align, textScale, modifier)
+        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, align, textScale, modifier)
     }
 }
 
 @Composable
-private fun PlainLyrics(lyrics: Lyrics, color: Color, modifier: Modifier) {
+private fun PlainLyrics(lyrics: Lyrics, color: Color, align: TextAlign, textScale: Float, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp, horizontal = 8.dp)) {
         itemsIndexed(lyrics.lines) { _, line ->
             Text(
                 text = line.text.ifEmpty { " " },
                 color = color,
-                fontSize = 20.sp,
-                lineHeight = 28.sp,
+                fontSize = 20.sp * textScale,
+                lineHeight = 28.sp * textScale,
+                textAlign = align,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             )
@@ -118,6 +122,8 @@ private fun SyncedLyrics(
     showTranslation: Boolean,
     showRomanization: Boolean,
     blurInactive: Boolean,
+    align: TextAlign,
+    textScale: Float,
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -189,6 +195,8 @@ private fun SyncedLyrics(
                     showTranslation = showTranslation,
                     showRomanization = showRomanization,
                     blurInactive = blurInactive,
+                    align = align,
+                    textScale = textScale,
                     onClick = { if (line.time >= 0 && !line.isInterlude) onSeek(line.time) },
                 )
             }
@@ -209,12 +217,19 @@ private fun LyricLineItem(
     showTranslation: Boolean,
     showRomanization: Boolean,
     blurInactive: Boolean,
+    align: TextAlign,
+    textScale: Float,
     onClick: () -> Unit,
 ) {
     val active = role == LineRole.Active
     if (line.isInterlude) {
-        InterludeDots(line.time, nextTime, active, frame, color)
+        InterludeDots(line.time, nextTime, active, frame, color, align)
         return
+    }
+    val originX = when (align) {
+        TextAlign.Center -> 0.5f
+        TextAlign.End, TextAlign.Right -> 1f
+        else -> 0f
     }
     val alpha by animateFloatAsState(
         targetValue = if (active) 1f else 0.5f,
@@ -244,7 +259,7 @@ private fun LyricLineItem(
                 this.alpha = alpha
                 scaleX = scale
                 scaleY = scale
-                transformOrigin = TransformOrigin(0f, 0.5f)
+                transformOrigin = TransformOrigin(originX, 0.5f)
                 // Slight parallax: lines near the edges of the viewport drift a little while scrolling.
                 val info = listState.layoutInfo
                 val item = info.visibleItemsInfo.firstOrNull { it.index == index }
@@ -261,9 +276,10 @@ private fun LyricLineItem(
             Text(
                 text = line.text,
                 color = if (overlay) Color.Transparent else color,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
+                fontSize = 28.sp * textScale,
+                lineHeight = 34.sp * textScale,
                 fontWeight = FontWeight.Bold,
+                textAlign = align,
                 onTextLayout = { layout = it },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,8 +298,9 @@ private fun LyricLineItem(
                 Text(
                     text = line.romanization,
                     color = color.copy(alpha = color.alpha * 0.85f),
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
+                    fontSize = 20.sp * textScale,
+                    lineHeight = 26.sp * textScale,
+                    textAlign = align,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
@@ -291,8 +308,9 @@ private fun LyricLineItem(
                 Text(
                     text = line.translation,
                     color = color.copy(alpha = color.alpha * 0.6f),
-                    fontSize = 20.sp,
-                    lineHeight = 26.sp,
+                    fontSize = 20.sp * textScale,
+                    lineHeight = 26.sp * textScale,
+                    textAlign = align,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 )
             }
@@ -301,23 +319,32 @@ private fun LyricLineItem(
 }
 
 @Composable
-private fun InterludeDots(startMs: Long, endMs: Long, active: Boolean, frame: MutableLongState, color: Color) {
+private fun InterludeDots(startMs: Long, endMs: Long, active: Boolean, frame: MutableLongState, color: Color, align: TextAlign) {
     val alpha by animateFloatAsState(if (active) 1f else 0.35f, label = "dotsAlpha")
-    Canvas(
-        Modifier
-            .padding(vertical = 14.dp, horizontal = 4.dp)
-            .size(72.dp, 20.dp)
-            .graphicsLayer { this.alpha = alpha }
+    Box(
+        Modifier.fillMaxWidth(),
+        contentAlignment = when (align) {
+            TextAlign.Center -> Alignment.Center
+            TextAlign.End, TextAlign.Right -> Alignment.CenterEnd
+            else -> Alignment.CenterStart
+        },
     ) {
-        val progress = if (endMs > startMs) ((frame.longValue - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f) else 0f
-        val r = 6.dp.toPx()
-        for (i in 0..2) {
-            val lit = (progress * 3f - i).coerceIn(0f, 1f)
-            drawCircle(
-                color = color.copy(alpha = 0.3f + 0.7f * lit),
-                radius = r * (0.8f + 0.3f * lit),
-                center = Offset(r + i * r * 3.2f, size.height / 2f),
-            )
+        Canvas(
+            Modifier
+                .padding(vertical = 14.dp, horizontal = 4.dp)
+                .size(72.dp, 20.dp)
+                .graphicsLayer { this.alpha = alpha }
+        ) {
+            val progress = if (endMs > startMs) ((frame.longValue - startMs).toFloat() / (endMs - startMs)).coerceIn(0f, 1f) else 0f
+            val r = 6.dp.toPx()
+            for (i in 0..2) {
+                val lit = (progress * 3f - i).coerceIn(0f, 1f)
+                drawCircle(
+                    color = color.copy(alpha = 0.3f + 0.7f * lit),
+                    radius = r * (0.8f + 0.3f * lit),
+                    center = Offset(r + i * r * 3.2f, size.height / 2f),
+                )
+            }
         }
     }
 }

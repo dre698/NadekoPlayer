@@ -3,7 +3,9 @@ package com.dre698.nadeko.player.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -20,7 +22,7 @@ import com.materialkolor.dynamiccolor.ColorSpec
 
 private val FallbackSeed = Color(0xFFB4637A)
 
-private val ExpressiveShapes = Shapes(
+internal val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
@@ -28,7 +30,11 @@ private val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
+internal fun specOf(name: String): ColorSpec.SpecVersion =
+    ColorSpec.SpecVersion.entries.firstOrNull { it.name == name } ?: ColorSpec.SpecVersion.SPEC_2025
+
 /** Color scheme generated with Material Color Utilities; the spec version is user-selectable. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NadekoTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -42,7 +48,7 @@ fun NadekoTheme(content: @Composable () -> Unit) {
     } else {
         FallbackSeed
     }
-    val spec = ColorSpec.SpecVersion.entries.firstOrNull { it.name == specName } ?: ColorSpec.SpecVersion.SPEC_2025
+    val spec = specOf(specName)
     val scheme = remember(seed, dark, spec) {
         dynamicColorScheme(
             seedColor = seed,
@@ -51,10 +57,11 @@ fun NadekoTheme(content: @Composable () -> Unit) {
             specVersion = spec,
         )
     }
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = scheme,
-        typography = Typography(),
+        motionScheme = MotionScheme.expressive(),
         shapes = ExpressiveShapes,
+        typography = Typography(),
         content = content,
     )
 }

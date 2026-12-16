@@ -1,0 +1,128 @@
+package com.dre698.nadeko.player.ui.theme
+
+import android.content.Context
+import android.util.LruCache
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.palette.graphics.Palette
+import com.dre698.nadeko.player.data.ArtCache
+import com.dre698.nadeko.player.data.Song
+import com.dre698.nadeko.player.nadeko
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamicColorScheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Picks one seed color per cover; the result (including "no usable color") is cached per song. */
+object AlbumSeeds {
+    private val cache = LruCache<Long, Int>(128)
+    private const val NONE = 0
+
+    suspend fun seed(context: Context, song: Song): Color? {
+        cache.get(song.id)?.let { return if (it == NONE) null else Color(it) }
+        val bmp = ArtCache.load(context, song, 192)
+        val rgb = withContext(Dispatchers.Default) {
+            runCatching {
+                if (bmp == null) return@runCatching null
+                val p = Palette.from(bmp).maximumColorCount(20).generate()
+                val total = p.swatches.sumOf { it.population }.coerceAtLeast(1)
+                val vibrant = p.vibrantSwatch ?: p.lightVibrantSwatch ?: p.darkVibrantSwatch
+                val pick = if (vibrant != null && vibrant.population * 100 >= total * 6) vibrant else (p.dominantSwatch ?: vibrant)
+                pick?.rgb?.let { it or (0xFF shl 24) }
+            }.getOrNull()
+        }
+        cache.put(song.id, rgb ?: NONE)
+        return rgb?.let { Color(it) }
+    }
+}
+
+/**
+ * Re-themes [content] with a Material You scheme built from the cover of [song], cross-fading
+ * between songs. Falls back to the surrounding theme when the setting is off or the cover has no art.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val settings = context.nadeko.settings
+    val enabled by settings.albumTheme.flow.collectAsStateWithLifecycle()
+    val specName by settings.colorSpec.flow.collectAsStateWithLifecycle()
+    val dark = isSystemInDarkTheme()
+    val base = MaterialTheme.colorScheme
+
+    var seed by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(song?.id, enabled) {
+        seed = if (enabled && song != null) AlbumSeeds.seed(context, song) else null
+    }
+    val target = remember(seed, dark, specName, base) {
+        seed?.let {
+            dynamicColorScheme(
+                seedColor = it,
+                isDark = dark,
+                style = PaletteStyle.TonalSpot,
+                specVersion = specOf(specName),
+            )
+        } ?: base
+    }
+    MaterialExpressiveTheme(
+        colorScheme = animated(target),
+        motionScheme = MotionScheme.expressive(),
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+        content = content,
+    )
+}
+
+@Composable
+private fun animated(t: ColorScheme): ColorScheme {
+    @Composable
+    fun a(c: Color): Color = animateColorAsState(c, tween(450), label = "scheme").value
+    return t.copy(
+        primary = a(t.primary),
+        onPrimary = a(t.onPrimary),
+        primaryContainer = a(t.primaryContainer),
+        onPrimaryContainer = a(t.onPrimaryContainer),
+        inversePrimary = a(t.inversePrimary),
+        secondary = a(t.secondary),
+        onSecondary = a(t.onSecondary),
+        secondaryContainer = a(t.secondaryContainer),
+        onSecondaryContainer = a(t.onSecondaryContainer),
+        tertiary = a(t.tertiary),
+        onTertiary = a(t.onTertiary),
+        tertiaryContainer = a(t.tertiaryContainer),
+        onTertiaryContainer = a(t.onTertiaryContainer),
+        background = a(t.background),
+        onBackground = a(t.onBackground),
+        surface = a(t.surface),
+        onSurface = a(t.onSurface),
+        surfaceVariant = a(t.surfaceVariant),
+        onSurfaceVariant = a(t.onSurfaceVariant),
+        surfaceTint = a(t.surfaceTint),
+        inverseSurface = a(t.inverseSurface),
+        inverseOnSurface = a(t.inverseOnSurface),
+        outline = a(t.outline),
+        outlineVariant = a(t.outlineVariant),
+        surfaceBright = a(t.surfaceBright),
+        surfaceDim = a(t.surfaceDim),
+        surfaceContainer = a(t.surfaceContainer),
+        surfaceContainerHigh = a(t.surfaceContainerHigh),
+        surfaceContainerHighest = a(t.surfaceContainerHighest),
+        surfaceContainerLow = a(t.surfaceContainerLow),
+        surfaceContainerLowest = a(t.surfaceContainerLowest),
+    )
+}

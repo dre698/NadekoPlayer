@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +71,7 @@ import com.dre698.nadeko.player.data.Playlist
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.data.formatTime
 import com.dre698.nadeko.player.data.rememberSongArt
+import com.dre698.nadeko.player.ui.components.ArtistAvatar
 
 class LibraryActions(
     val onPlay: (List<Song>, Int) -> Unit,
@@ -84,7 +86,7 @@ fun SongArt(
     song: Song?,
     modifier: Modifier,
     shape: Shape = RoundedCornerShape(16.dp),
-    px: Int = 256,
+    px: Int = 192,
 ) {
     val art by rememberSongArt(song, px)
     Box(
@@ -120,12 +122,16 @@ fun SongRow(
     onRemove: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val tint = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val scheme = MaterialTheme.colorScheme
+    val tint = if (isCurrent) scheme.onSecondaryContainer else scheme.onSurface
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(if (isCurrent) scheme.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
@@ -133,8 +139,8 @@ fun SongRow(
         Column(Modifier.weight(1f)) {
             Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Text(
-                "${song.artist} · ${formatTime(song.durationMs)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "${song.artists.joinToString(", ")} · ${formatTime(song.durationMs)}",
+                color = if (isCurrent) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -260,7 +266,7 @@ fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, onOpen: (Album) -> Unit) {
         ) {
             items(albums, key = { it.id }) { album ->
                 Column(Modifier.clickable { onOpen(album) }) {
-                    SongArt(album.songs.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(28.dp), px = 400)
+                    SongArt(album.songs.first(), Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(28.dp), px = 384)
                     Spacer(Modifier.height(8.dp))
                     Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -286,17 +292,7 @@ fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, onOpen: (Artist) -> Uni
                     Modifier.fillMaxWidth().clickable { onOpen(artist) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            artist.name.take(1).uppercase(),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    ArtistAvatar(artist.name, 56.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(artist.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -373,12 +369,17 @@ fun DetailScreen(
     bottomPadding: Dp,
     onBack: () -> Unit,
     onRemove: ((Song) -> Unit)? = null,
+    hero: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            if (hero != null) {
+                hero()
+                Spacer(Modifier.width(14.dp))
+            }
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }

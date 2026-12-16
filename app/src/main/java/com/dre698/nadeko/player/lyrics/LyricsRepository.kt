@@ -2,17 +2,23 @@ package com.dre698.nadeko.player.lyrics
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.Song
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.awaitAll
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import kotlin.math.abs
 
 sealed interface LyricsUi {
@@ -23,28 +29,29 @@ sealed interface LyricsUi {
     data object Error : LyricsUi
 }
 
-private data class Query(val artist: String, val title: String, val album: String, val durationSec: Int)
-
-private data class LrcHit(val synced: String?, val plain: String?, val instrumental: Boolean)
-
 /**
- * Resolution order: manually chosen file -> sidecar file next to the song -> local cache ->
- * online (TTML first for word-level timing, then LRCLIB). Everything found online is cached.
+ * Resolution order: manually saved/chosen file -> sidecar file next to the song -> local cache ->
+ * online (all sources in parallel, word-synced TTML preferred over LRC). Everything found online
+ * is cached.
  */
 class LyricsRepository(private val context: Context, private val settings: AppSettings) {
 
     private val root = File(context.filesDir, "lyrics")
     private val manualDir = File(root, "manual")
     private val cacheDir = File(root, "cache")
+    private val romanDir = File(root, "roman")
+    private val sources = LyricsSources(context)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         manualDir.mkdirs()
         cacheDir.mkdirs()
+        romanDir.mkdirs()
     }
 
     suspend fun load(song: Song, force: Boolean): LyricsUi = withContext(Dispatchers.IO) {
         if (!force) {
-            readStored(manualDir, song, "Chosen file")?.let { return@withContext LyricsUi.Ready(it) }
+            readStored(manualDir, song, "Saved file")?.let { return@withContext LyricsUi.Ready(it) }
             readSidecar(song)?.let { return@withContext LyricsUi.Ready(it) }
             readStored(cacheDir, song, null)?.let { return@withContext LyricsUi.Ready(it) }
             if (negativeFresh(song)) return@withContext LyricsUi.NotFound
@@ -66,22 +73,91 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         lyrics
     }
 
-    /** Deletes every cached (fetched) lyric; files the user chose manually are kept. */
+    /** Deletes every cached (fetched) lyric; files the user chose or saved are kept. */
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         cacheDir.listFiles()?.forEach { it.delete() }
+        romanDir.listFiles()?.forEach { it.delete() }
     }
 
-    /** Removes the chosen file and cached lyrics for [song]. */
+    /** Removes the saved file and cached lyrics for [song]. */
     suspend fun clear(song: Song) = withContext(Dispatchers.IO) {
         deleteStored(manualDir, song)
         deleteStored(cacheDir, song)
         File(cacheDir, "${song.id}.none").delete()
+        File(romanDir, "${song.id}.json").delete()
+    }
+
+    /** Raw file content (extension, text) currently backing [song]'s lyrics, if any. */
+    suspend fun raw(song: Song): Pair<String, String>? = withContext(Dispatchers.IO) {
+        for (dir in listOf(manualDir, cacheDir)) {
+            for (ext in EXTS) {
+                val f = File(dir, "${song.id}.$ext")
+                if (f.isFile) runCatching { f.readText() }.getOrNull()?.let { return@withContext ext to it }
+            }
+        }
+        null
+    }
+
+    /** Moves fetched lyrics to the permanent folder so clearing the cache or refetching leaves them alone. */
+    suspend fun keep(song: Song): Boolean = withContext(Dispatchers.IO) {
+        for (ext in EXTS) {
+            val f = File(cacheDir, "${song.id}.$ext")
+            if (!f.isFile) continue
+            deleteStored(manualDir, song)
+            return@withContext runCatching { f.copyTo(File(manualDir, f.name), overwrite = true); true }.getOrDefault(false)
+        }
+        File(manualDir, "${song.id}.ttml").isFile || File(manualDir, "${song.id}.lrc").isFile || File(manualDir, "${song.id}.txt").isFile
+    }
+
+    suspend fun exportTo(song: Song, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val (_, text) = raw(song) ?: return@withContext false
+        runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+        }.getOrDefault(false)
+    }
+
+    // ---- romanization ------------------------------------------------------------------
+
+    /**
+     * Fills in readings for the lines of a Japanese song that the offline transliterator cannot
+     * do (kanji) or does poorly (particles, long vowels). Returns null when nothing changed.
+     */
+    suspend fun romanizeOnline(song: Song, lyrics: Lyrics): Lyrics? = withContext(Dispatchers.IO) {
+        val idx = Romanizer.onlineCandidates(lyrics.lines)
+        if (idx.isEmpty()) return@withContext null
+        val file = File(romanDir, "${song.id}.json")
+        val known = HashMap<String, String>()
+        runCatching {
+            val o = JSONObject(file.readText())
+            o.keys().forEach { known[it] = o.getString(it) }
+        }
+        val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
+        if (missing.isNotEmpty()) {
+            val gate = Semaphore(3)
+            val results = missing.map { text ->
+                ioScope.async {
+                    gate.withPermit { text to runCatching { RomanizeOnline.japanese(text) }.getOrNull() }
+                }
+            }.awaitAll()
+            var changed = false
+            for ((t, r) in results) if (!r.isNullOrBlank()) { known[t] = r; changed = true }
+            if (changed) runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
+        }
+        var any = false
+        val lines = lyrics.lines.mapIndexed { i, l ->
+            val r = if (i in idx) known[l.text] else null
+            if (r != null && r != l.romanization) {
+                any = true
+                l.copy(romanization = r, romanizationGenerated = true)
+            } else l
+        }
+        if (!any) null else Lyrics(lines, lyrics.synced, lyrics.instrumental, lyrics.provider)
     }
 
     // ---- local sources -----------------------------------------------------------------
 
     private fun readStored(dir: File, song: Song, provider: String?): Lyrics? {
-        for (ext in listOf("ttml", "lrc", "txt")) {
+        for (ext in EXTS) {
             val f = File(dir, "${song.id}.$ext")
             if (!f.isFile) continue
             val text = runCatching { f.readText() }.getOrNull() ?: continue
@@ -114,7 +190,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     }
 
     private fun deleteStored(dir: File, song: Song) {
-        for (ext in listOf("ttml", "lrc", "txt")) File(dir, "${song.id}.$ext").delete()
+        for (ext in EXTS) File(dir, "${song.id}.$ext").delete()
     }
 
     private fun negativeFresh(song: Song): Boolean {
@@ -130,45 +206,40 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
 
     // ---- online ------------------------------------------------------------------------
 
-    private fun fetchOnline(song: Song): LyricsUi {
+    private suspend fun fetchOnline(song: Song): LyricsUi {
         val q = queryFor(song)
         if (q.title.isEmpty()) return LyricsUi.NotFound
+        val list = sources.all(settings.preferTtml.flow.value)
+        val tasks: List<Deferred<Result<Found?>>> = list.map { s -> ioScope.async { runCatching { s.run(q) } } }
         var failed = false
-
-        // 1) TTML (word-level timing)
-        for (provider in if (settings.preferTtml.flow.value) TTML_PROVIDERS else emptyList()) {
-            try {
-                val ttml = provider.fetch(q.artist, q.title, q.album, q.durationSec)
-                val lyrics = TtmlParser.parse(ttml, provider.label)
-                if (ttml != null && lyrics != null && fits(q, lyrics)) {
-                    store(song, "ttml", ttml)
-                    return LyricsUi.Ready(lyrics)
-                }
-            } catch (e: Exception) {
-                failed = true
-            }
-        }
-
-        // 2) LRC fallback
+        val found = arrayOfNulls<Found>(list.size)
         try {
-            val hit = fetchLrclib(q)
-            if (hit != null) {
-                if (hit.instrumental) return LyricsUi.Ready(Lyrics.instrumental(LRCLIB_LABEL))
-                val synced = LrcParser.parse(hit.synced, LRCLIB_LABEL)
-                if (synced != null && synced.synced && fits(q, synced)) {
-                    store(song, "lrc", hit.synced!!)
-                    return LyricsUi.Ready(synced)
+            val deadline = SystemClock.elapsedRealtime() + RESOLVE_TIMEOUT_MS
+            for (i in list.indices) {
+                val left = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                val res = withTimeoutOrNull(left) { tasks[i].await() }
+                if (res == null) {
+                    if (list[i].core) failed = true
+                    continue
                 }
-                val plain = Lyrics.plain(hit.plain, LRCLIB_LABEL)
-                if (plain != null) {
-                    store(song, "txt", hit.plain!!)
-                    return LyricsUi.Ready(plain)
-                }
+                res.onSuccess { f -> if (f != null && fits(q, f.lyrics)) found[i] = f }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        if (list[i].core) failed = true
+                    }
+                if (found[i]?.lyrics?.wordSynced == true) break
             }
-        } catch (e: Exception) {
-            failed = true
+        } finally {
+            tasks.forEach { it.cancel() }
         }
-
+        var best: Found? = null
+        for (f in found) {
+            if (f != null && (best == null || LyricsSources.rank(f.lyrics) > LyricsSources.rank(best.lyrics))) best = f
+        }
+        if (best != null) {
+            if (best.ext != null && best.raw != null) store(song, best.ext, best.raw)
+            return LyricsUi.Ready(best.lyrics)
+        }
         if (failed) return LyricsUi.Error
         runCatching { File(cacheDir, "${song.id}.none").writeText("") }
         return LyricsUi.NotFound
@@ -177,42 +248,6 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     private fun fits(q: Query, lyrics: Lyrics): Boolean {
         if (q.durationSec <= 0 || !lyrics.synced || lyrics.lines.isEmpty()) return true
         return lyrics.lines.last().time / 1000 <= q.durationSec + LATE_LYRICS_SECONDS
-    }
-
-    private fun fetchLrclib(q: Query): LrcHit? {
-        if (q.artist.isNotEmpty()) {
-            val url = StringBuilder("$LRCLIB/get?artist_name=${enc(q.artist)}&track_name=${enc(q.title)}")
-            if (q.album.isNotEmpty()) url.append("&album_name=${enc(q.album)}")
-            if (q.durationSec > 0) url.append("&duration=${q.durationSec}")
-            httpGet(url.toString())?.let { body -> toHit(JSONObject(body))?.let { return it } }
-        }
-        val search = StringBuilder("$LRCLIB/search?track_name=${enc(q.title)}")
-        if (q.artist.isNotEmpty()) search.append("&artist_name=${enc(q.artist)}")
-        val body = httpGet(search.toString()) ?: return null
-        val arr = JSONArray(body)
-        var best: LrcHit? = null
-        var bestScore = Int.MIN_VALUE
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val hit = toHit(o) ?: continue
-            var score = if (!hit.synced.isNullOrBlank()) 40 else 0
-            if (q.durationSec > 0 && o.has("duration")) {
-                val diff = abs(Math.round(o.optDouble("duration", 0.0)).toInt() - q.durationSec)
-                score -= if (diff <= 5) diff else 20 + minOf(diff, 60)
-            }
-            if (score > bestScore) {
-                bestScore = score
-                best = hit
-            }
-        }
-        return best
-    }
-
-    private fun toHit(o: JSONObject): LrcHit? {
-        val synced = o.optStringOrNull("syncedLyrics")
-        val plain = o.optStringOrNull("plainLyrics")
-        val instrumental = o.optBoolean("instrumental", false)
-        return if (synced == null && plain == null && !instrumental) null else LrcHit(synced, plain, instrumental)
     }
 
     private fun queryFor(song: Song): Query {
@@ -231,55 +266,36 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     }
 
     companion object {
-        private const val LRCLIB = "https://lrclib.net/api"
-        private const val LRCLIB_LABEL = "LRCLIB"
+        private val EXTS = listOf("ttml", "lrc", "txt")
         private const val LATE_LYRICS_SECONDS = 20
+        private const val RESOLVE_TIMEOUT_MS = 12_000L
         private const val NEGATIVE_TTL_MS = 7L * 24 * 3600 * 1000
-        private const val USER_AGENT = "NadekoPlayer/0.1 (personal use)"
 
         private val AUDIO_EXT = Regex("""\.(mp3|m4a|flac|ogg|oga|opus|wav|aac|alac|wma)$""", RegexOption.IGNORE_CASE)
         private val DECORATION = Regex(
             """\s*[(\[][^)\]]*(official|lyric|video|audio|visualizer|remaster|hq|hd)[^)\]]*[)\]]""",
             RegexOption.IGNORE_CASE,
         )
-
-        /** TTML sources, tried in order. Third-party endpoints can break; swap them here. */
-        private val TTML_PROVIDERS: List<TtmlProvider> = listOf(
-            TtmlProvider("TTML · Better Lyrics") { artist, title, album, duration ->
-                if (artist.isEmpty()) return@TtmlProvider null
-                val url = StringBuilder("https://lyrics-api.boidu.dev/getLyrics?s=${enc(title)}&a=${enc(artist)}")
-                if (duration > 0) url.append("&d=$duration")
-                if (album.isNotEmpty()) url.append("&al=${enc(album)}")
-                httpGet(url.toString())?.let { JSONObject(it).optStringOrNull("ttml") }
-            },
-        )
-
-        private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-
-        private fun JSONObject.optStringOrNull(name: String): String? =
-            if (isNull(name)) null else optString(name, "").takeIf { it.isNotBlank() }
-
-        /** Returns the body, or null on 404. Throws on network/server errors. */
-        private fun httpGet(url: String): String? {
-            val c = URL(url).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 8000
-                c.readTimeout = 12000
-                c.setRequestProperty("User-Agent", USER_AGENT)
-                c.setRequestProperty("Accept", "application/json")
-                val code = c.responseCode
-                if (code == 404) return null
-                if (code !in 200..299) throw IOException("http $code")
-                val bytes = c.inputStream.use { it.readBytes() }
-                return bytes.toString(Charsets.UTF_8)
-            } finally {
-                c.disconnect()
-            }
-        }
     }
 }
 
-private class TtmlProvider(
-    val label: String,
-    val fetch: (artist: String, title: String, album: String, durationSec: Int) -> String?,
-)
+/** Reading of Japanese text (kanji included) from the Google Translate web endpoint. */
+internal object RomanizeOnline {
+    fun japanese(text: String): String? {
+        val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&dt=rm&q=${Http.enc(text)}"
+        val body = Http.get(url) ?: return null
+        val root = JSONArray(body)
+        val segments = root.optJSONArray(0) ?: return null
+        val sb = StringBuilder()
+        for (i in 0 until segments.length()) {
+            val seg = segments.optJSONArray(i) ?: continue
+            if (seg.length() >= 4 && seg.isNull(0) && !seg.isNull(3)) {
+                if (sb.isNotEmpty()) sb.append(' ')
+                sb.append(seg.optString(3))
+            }
+        }
+        val out = sb.toString().replace(Regex("\\s+"), " ").trim()
+        if (out.isEmpty() || out.equals(text, ignoreCase = true)) return null
+        return Romanizer.capitalize(out)
+    }
+}

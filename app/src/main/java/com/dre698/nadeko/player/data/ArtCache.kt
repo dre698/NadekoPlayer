@@ -2,6 +2,7 @@ package com.dre698.nadeko.player.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.runtime.Composable
@@ -11,30 +12,94 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.Collections
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Cover art cache in three tiers: memory (LRU), disk (small JPEGs in cacheDir) and the media
+ * provider. Covers are keyed per album and sized to a few fixed buckets, so scrolling a list only
+ * hits the provider once per album instead of once per row and size.
+ */
 object ArtCache {
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val memory = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 8).toInt().coerceIn(16 * 1024 * 1024, 96 * 1024 * 1024)
+    ) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
-    private val misses: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val misses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val gate = Semaphore(4)
 
-    private fun key(song: Song, px: Int) = "${song.id}:$px"
+    @Volatile private var dir: File? = null
 
-    fun peek(song: Song, px: Int): Bitmap? = cache.get(key(song, px))
+    private fun dir(context: Context): File =
+        dir ?: File(context.applicationContext.cacheDir, "art").also { it.mkdirs(); dir = it }
 
-    suspend fun load(context: Context, song: Song, px: Int): Bitmap? = withContext(Dispatchers.IO) {
-        val k = key(song, px)
-        cache.get(k)?.let { return@withContext it }
-        if (k in misses) return@withContext null
-        try {
-            val bmp = context.contentResolver.loadThumbnail(song.uri, Size(px, px), null)
-            cache.put(k, bmp)
-            bmp
-        } catch (e: Exception) {
-            misses.add(k)
-            null
+    private fun bucket(px: Int) = when {
+        px <= 192 -> 192
+        px <= 384 -> 384
+        else -> 800
+    }
+
+    private fun artKey(song: Song) = if (song.albumId > 0) "a${song.albumId}" else "s${song.id}"
+    private fun memKey(song: Song, b: Int) = "${artKey(song)}:$b"
+
+    fun peek(song: Song, px: Int): Bitmap? = memory.get(memKey(song, bucket(px)))
+
+    suspend fun load(context: Context, song: Song, px: Int): Bitmap? {
+        val b = bucket(px)
+        val k = memKey(song, b)
+        memory.get(k)?.let { return it }
+        if (k in misses) return null
+        return withContext(Dispatchers.IO) {
+            memory.get(k)?.let { return@withContext it }
+            val file = File(dir(context), "${artKey(song)}_$b.jpg")
+            if (file.isFile) {
+                BitmapFactory.decodeFile(file.path)?.let {
+                    memory.put(k, it)
+                    return@withContext it
+                }
+                file.delete()
+            }
+            gate.withPermit {
+                currentCoroutineContext().ensureActive()
+                memory.get(k)?.let { return@withPermit it }
+                try {
+                    val raw = context.contentResolver.loadThumbnail(song.uri, Size(b, b), null)
+                    val bmp = if (raw.config == Bitmap.Config.HARDWARE) {
+                        raw.copy(Bitmap.Config.ARGB_8888, false).also { raw.recycle() }
+                    } else raw
+                    runCatching {
+                        val tmp = File(file.parentFile, file.name + ".tmp")
+                        FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                        if (!tmp.renameTo(file)) tmp.delete()
+                    }
+                    memory.put(k, bmp)
+                    bmp
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    misses.add(k)
+                    null
+                }
+            }
+        }
+    }
+
+    /** Warms the disk cache for every album in the background; nothing is kept in memory. */
+    suspend fun prefetch(context: Context, songs: List<Song>) = withContext(Dispatchers.IO) {
+        val seen = HashSet<String>()
+        val d = dir(context)
+        for (s in songs) {
+            if (!seen.add(artKey(s))) continue
+            if (File(d, "${artKey(s)}_192.jpg").isFile) continue
+            if (memKey(s, 192) in misses) continue
+            load(context, s, 192)
+            kotlinx.coroutines.yield()
         }
     }
 }

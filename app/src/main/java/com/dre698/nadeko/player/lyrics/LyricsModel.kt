@@ -9,6 +9,8 @@ data class LyricLine(
     val words: List<LyricWord>? = null,
     val translation: String? = null,
     val romanization: String? = null,
+    /** True when [romanization] was produced by the app (not supplied by the lyrics source). */
+    val romanizationGenerated: Boolean = false,
 ) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L

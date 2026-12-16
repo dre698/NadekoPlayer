@@ -180,6 +180,9 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     fun next() = withController { it.seekToNextMediaItem() }
 
+    /** Always goes to the previous track, unlike [previous] which first restarts the current one. */
+    fun skipPrevious() = withController { it.seekToPreviousMediaItem() }
+
     fun previous() = withController { c ->
         if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem()
     }

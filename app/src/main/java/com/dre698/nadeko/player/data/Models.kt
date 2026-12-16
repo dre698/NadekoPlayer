@@ -5,6 +5,7 @@ import android.net.Uri
 data class Song(
     val id: Long,
     val title: String,
+    /** Raw artist tag as stored in the file. */
     val artist: String,
     val album: String,
     val albumId: Long,
@@ -12,6 +13,8 @@ data class Song(
     val uri: Uri,
     val path: String?,
     val trackNo: Int,
+    /** [artist] split by the user's separators (plus featured artists found in the title). */
+    val artists: List<String> = listOf(artist),
 )
 
 data class Album(val id: Long, val name: String, val artist: String, val songs: List<Song>)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
 
 class BoolPref(private val prefs: SharedPreferences, private val key: String, default: Boolean) {
     private val _flow = MutableStateFlow(prefs.getBoolean(key, default))
@@ -12,6 +13,16 @@ class BoolPref(private val prefs: SharedPreferences, private val key: String, de
     fun set(value: Boolean) {
         _flow.value = value
         prefs.edit().putBoolean(key, value).apply()
+    }
+}
+
+class IntPref(private val prefs: SharedPreferences, private val key: String, default: Int) {
+    private val _flow = MutableStateFlow(prefs.getInt(key, default))
+    val flow: StateFlow<Int> = _flow
+
+    fun set(value: Int) {
+        _flow.value = value
+        prefs.edit().putInt(key, value).apply()
     }
 }
 
@@ -25,15 +36,48 @@ class StringPref(private val prefs: SharedPreferences, private val key: String, 
     }
 }
 
+class StringListPref(private val prefs: SharedPreferences, private val key: String, private val default: List<String>) {
+    private val _flow = MutableStateFlow(read())
+    val flow: StateFlow<List<String>> = _flow
+
+    private fun read(): List<String> {
+        val raw = prefs.getString(key, null) ?: return default
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.getString(it) }
+        }.getOrDefault(default)
+    }
+
+    fun set(value: List<String>) {
+        _flow.value = value
+        prefs.edit().putString(key, JSONArray(value).toString()).apply()
+    }
+
+    fun reset() = set(default)
+}
+
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("nadeko_settings", Context.MODE_PRIVATE)
 
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val colorSpec = StringPref(prefs, "color_spec", "SPEC_2025")
+    val albumTheme = BoolPref(prefs, "album_theme", true)
 
     val fetchOnline = BoolPref(prefs, "fetch_online", true)
     val preferTtml = BoolPref(prefs, "prefer_ttml", true)
     val showTranslation = BoolPref(prefs, "show_translation", true)
     val showRomanization = BoolPref(prefs, "show_romanization", true)
+    val onlineRomanization = BoolPref(prefs, "online_romanization", true)
     val blurLyrics = BoolPref(prefs, "blur_lyrics", true)
+    /** "start", "center" or "end". */
+    val lyricsAlign = StringPref(prefs, "lyrics_align", "start")
+
+    val immersiveLyrics = BoolPref(prefs, "immersive_lyrics", true)
+    val immersiveTimeout = IntPref(prefs, "immersive_timeout", 5)
+    val keepScreenOnLyrics = BoolPref(prefs, "keep_screen_on_lyrics", false)
+
+    val artistPhotos = BoolPref(prefs, "artist_photos", true)
+    val artistDelimiters = StringListPref(prefs, "artist_delimiters", ArtistSplit.DEFAULT_DELIMITERS)
+    val artistWordDelimiters = StringListPref(prefs, "artist_word_delimiters", ArtistSplit.DEFAULT_WORDS)
+    val artistFromTitle = BoolPref(prefs, "artist_from_title", true)
 }

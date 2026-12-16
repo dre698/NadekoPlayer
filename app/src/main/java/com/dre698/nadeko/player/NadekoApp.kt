@@ -3,13 +3,19 @@ package com.dre698.nadeko.player
 import android.app.Application
 import android.content.Context
 import com.dre698.nadeko.player.data.AppSettings
+import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.MediaRepository
 import com.dre698.nadeko.player.data.PlaylistStore
 import com.dre698.nadeko.player.lyrics.LyricsHolder
 import com.dre698.nadeko.player.playback.PlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 class NadekoApp : Application() {
 
@@ -26,18 +32,32 @@ class NadekoApp : Application() {
     lateinit var lyrics: LyricsHolder
         private set
 
+    @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
-        repo = MediaRepository(this)
+        repo = MediaRepository(this, settings)
         controller = PlayerController(this, scope)
         playlists = PlaylistStore(this)
         lyrics = LyricsHolder(this, scope, settings)
+
+        // Changing the artist separators re-splits the library that is already loaded.
+        scope.launch {
+            combine(
+                settings.artistDelimiters.flow,
+                settings.artistWordDelimiters.flow,
+                settings.artistFromTitle.flow,
+            ) { a, b, c -> Triple(a, b, c) }
+                .drop(1)
+                .debounce(300)
+                .collect { controller.setLibrary(repo.resplit()) }
+        }
     }
 
     suspend fun reloadLibrary() {
         val songs = repo.refresh()
         controller.setLibrary(songs)
+        scope.launch(Dispatchers.IO) { ArtCache.prefetch(this@NadekoApp, songs) }
     }
 }
 

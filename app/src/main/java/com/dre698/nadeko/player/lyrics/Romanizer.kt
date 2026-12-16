@@ -3,9 +3,11 @@ package com.dre698.nadeko.player.lyrics
 import android.icu.text.Transliterator
 
 /**
- * Best-effort romanization through the platform ICU transliterator. Lines that already carry a
- * romanization (from the lyrics file) are left alone. Japanese lines containing kanji are skipped:
- * their readings need a dictionary, and ICU would produce Chinese pinyin instead.
+ * Romanization in two tiers. Offline, through the platform ICU transliterator: kana-only Japanese,
+ * Hangul, Cyrillic, Greek, Thai, Devanagari and Chinese (pinyin). Lines of a Japanese song that
+ * contain kanji cannot be done offline (ICU would read them as Chinese), so they are returned by
+ * [onlineCandidates] for the online step in [LyricsRepository.romanizeOnline]. Readings supplied
+ * by the lyrics source are never replaced.
  */
 object Romanizer {
     private val ascii: Transliterator? by lazy {
@@ -16,15 +18,30 @@ object Romanizer {
     }
 
     fun apply(lines: List<LyricLine>): List<LyricLine> {
-        val japaneseSong = lines.any { scan(it.text).kana }
+        val japaneseSong = isJapanese(lines)
         return lines.map { line ->
             if (line.text.isBlank() || !line.romanization.isNullOrBlank()) {
                 line
             } else {
-                romanize(line.text, japaneseSong)?.let { line.copy(romanization = it) } ?: line
+                romanize(line.text, japaneseSong)?.let { line.copy(romanization = it, romanizationGenerated = true) } ?: line
             }
         }
     }
+
+    fun isJapanese(lines: List<LyricLine>): Boolean = lines.any { scan(it.text).kana }
+
+    /** Indexes of lines in a Japanese song whose reading should come from the online service. */
+    fun onlineCandidates(lines: List<LyricLine>): List<Int> {
+        if (!isJapanese(lines)) return emptyList()
+        return lines.indices.filter { i ->
+            val l = lines[i]
+            if (l.text.isBlank()) return@filter false
+            val s = scan(l.text)
+            (s.kana || s.han) && !s.hangul && (l.romanization.isNullOrBlank() || l.romanizationGenerated)
+        }
+    }
+
+    fun capitalize(s: String): String = s.replaceFirstChar { it.uppercase() }
 
     private class Scripts(var kana: Boolean = false, var han: Boolean = false, var hangul: Boolean = false, var other: Boolean = false)
 
@@ -60,6 +77,6 @@ object Romanizer {
         val out = synchronized(this) { runCatching { transliterator.transliterate(text) }.getOrNull() }
             ?.replace(Regex("\\s+"), " ")?.trim()
         if (out.isNullOrEmpty() || out.equals(text, ignoreCase = true)) return null
-        return out.replaceFirstChar { it.uppercase() }
+        return capitalize(out)
     }
 }
