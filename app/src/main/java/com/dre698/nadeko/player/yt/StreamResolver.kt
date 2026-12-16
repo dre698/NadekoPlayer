@@ -18,6 +18,10 @@ import java.util.concurrent.ConcurrentHashMap
 object StreamResolver {
     private const val TTL_MS = 4L * 3600 * 1000
     private const val TAG = "StreamResolver"
+    /** Set once at startup; lets requests carry the signed-in account so YouTube skips the bot check. */
+    @Volatile var auth: YtAuth? = null
+
+    fun clearCache() = cache.clear()
     private const val FIREFOX_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
     private val cache = ConcurrentHashMap<String, Pair<Resolved, Long>>()
     @Volatile private var ready = false
@@ -67,12 +71,12 @@ object StreamResolver {
         val reasons = StringBuilder()
         for (c in clients) {
             val result = runCatching { resolveInnerTube(videoId, c) }
-            val r = result.getOrNull()
+            val r = result.getOrNull()?.takeIf { probe(it) }
             if (r != null) {
                 cache[videoId] = r to System.currentTimeMillis()
                 return r
             }
-            val why = result.exceptionOrNull()?.toString() ?: lastReason.get()
+            val why = result.exceptionOrNull()?.toString() ?: lastReason.get() ?: "stream rejected (probe)"
             Log.w(TAG, "${c.name} failed for $videoId: $why")
             reasons.append(c.name).append(": ").append(why).append("; ")
         }
@@ -82,6 +86,7 @@ object StreamResolver {
             val best = info.audioStreams.filter { it.isUrl }.maxByOrNull { it.averageBitrate }
                 ?: throw IOException("No audio stream for $videoId")
             val r = Resolved(best.content, FIREFOX_UA)
+            if (!probe(r)) throw IOException("stream rejected (probe)")
             cache[videoId] = r to System.currentTimeMillis()
             return r
         } catch (e: Exception) {
@@ -91,6 +96,22 @@ object StreamResolver {
     }
 
     private val lastReason = ThreadLocal<String>()
+
+    /** Many resolved URLs (no PO token) are refused with 403 at playback time; check before handing one to the player. */
+    private fun probe(r: Resolved): Boolean = try {
+        val c = URL(r.url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8_000
+            c.readTimeout = 8_000
+            c.setRequestProperty("User-Agent", r.userAgent)
+            c.setRequestProperty("Range", "bytes=0-1")
+            c.responseCode in 200..206
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        false
+    }
 
     private fun resolveInnerTube(videoId: String, spec: ClientSpec): Resolved? {
         val client = JSONObject()
@@ -116,6 +137,13 @@ object StreamResolver {
             c.setRequestProperty("User-Agent", spec.ua)
             c.setRequestProperty("X-YouTube-Client-Name", spec.id)
             c.setRequestProperty("X-YouTube-Client-Version", spec.version)
+            val a = auth
+            if (a != null && a.cookie.isNotEmpty() && spec.name != "ANDROID_VR") {
+                c.setRequestProperty("Cookie", a.cookie)
+                a.authorization("https://www.youtube.com")?.let { c.setRequestProperty("Authorization", it) }
+                c.setRequestProperty("X-Goog-AuthUser", "0")
+                c.setRequestProperty("Origin", "https://www.youtube.com")
+            }
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             if (code !in 200..299) {
@@ -163,6 +191,9 @@ object StreamResolver {
                 for ((k, values) in request.headers()) {
                     c.setRequestProperty(k, values.firstOrNull().orEmpty())
                     for (v in values.drop(1)) c.addRequestProperty(k, v)
+                }
+                StreamResolver.auth?.takeIf { it.cookie.isNotEmpty() && request.url().contains("youtube.com") }?.let {
+                    c.setRequestProperty("Cookie", it.cookie)
                 }
                 request.dataToSend()?.let {
                     c.doOutput = true

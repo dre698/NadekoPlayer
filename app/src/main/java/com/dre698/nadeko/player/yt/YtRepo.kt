@@ -10,6 +10,10 @@ class YtRepo(context: Context, private val controller: PlayerController) {
     val remote = RemoteStore(context)
     private val client = YtClient(auth)
 
+    init {
+        StreamResolver.auth = auth
+    }
+
     private fun register(list: List<Song>): List<Song> {
         remote.add(list)
         controller.addToLibrary(list)

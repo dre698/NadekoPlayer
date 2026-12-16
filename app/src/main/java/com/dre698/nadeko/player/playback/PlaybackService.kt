@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -50,7 +51,19 @@ class PlaybackService : MediaSessionService() {
             .build()
         // A stream that cannot be resolved or played should not stall the queue.
         player.addListener(object : Player.Listener {
+            private var retriedId: String? = null
+
             override fun onPlayerError(error: PlaybackException) {
+                val id = player.currentMediaItem?.mediaId
+                val http = error.cause
+                // A cached stream URL can go stale (403): resolve it again once before giving up on the song.
+                if (id != null && id != retriedId && http is HttpDataSource.InvalidResponseCodeException) {
+                    retriedId = id
+                    StreamResolver.clearCache()
+                    player.prepare()
+                    player.play()
+                    return
+                }
                 if (player.hasNextMediaItem()) {
                     player.seekToNextMediaItem()
                     player.prepare()
