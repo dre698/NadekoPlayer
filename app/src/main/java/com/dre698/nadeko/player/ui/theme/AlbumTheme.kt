@@ -79,8 +79,8 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
             dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
-                style = PaletteStyle.Vibrant,
-                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+                style = PaletteStyle.TonalSpot,
+                specVersion = ColorSpec.SpecVersion.SPEC_2021,
             )
         } ?: base
     }
