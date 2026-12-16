@@ -337,8 +337,8 @@ private fun LyricLineItem(
                 }
                 AnimatedVisibility(
                     visible = adlibVisible,
-                    enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.85f, animationSpec = tween(260)),
-                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180)),
+                    enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.85f, transformOrigin = TransformOrigin(originX, 0.5f)),
+                    exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.85f, transformOrigin = TransformOrigin(originX, 0.5f)),
                 ) {
                     Text(
                         text = bg.text,
