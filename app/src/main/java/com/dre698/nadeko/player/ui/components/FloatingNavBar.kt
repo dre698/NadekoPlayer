@@ -198,18 +198,17 @@ private fun NavItem(
             .drawBehind {
                 val alpha = pillAlpha.value.coerceIn(0f, 1f)
                 if (alpha <= 0f) return@drawBehind
-                // Docked under the mini player, the first/last pill grows into the bar's outer edge:
-                // flush on the side and top with a square top corner, bottom following the bar's curve.
+                // Docked under the mini player, the first/last pill squares its outer top corner so it
+                // lines up with the bar's flat top edge; the usual gap around the pill stays.
                 val t = if (edge == 0) 0f else flush.value.coerceIn(0f, 1f)
-                val ext = BarPadding.toPx() * t
                 val half = size.height / 2f
-                val left = if (edge < 0) -ext else 0f
-                val right = if (edge > 0) size.width + ext else size.width
-                val top = -ext
-                val bottom = size.height + ext
-                val inner = (bottom - top) / 2f
+                val left = 0f
+                val right = size.width
+                val top = 0f
+                val bottom = size.height
+                val inner = half
                 val outerTop = half * (1f - t)
-                val outerBottom = half + (BarCorner.toPx() - half) * t
+                val outerBottom = half
                 val tl = if (edge < 0) outerTop else inner
                 val bl = if (edge < 0) outerBottom else inner
                 val tr = if (edge > 0) outerTop else inner
