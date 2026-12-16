@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -127,6 +128,9 @@ private fun PlainLyrics(lyrics: Lyrics, color: Color, align: TextAlign, textScal
     }
 }
 
+/** True while something covers the lyrics (e.g. the options sheet): the frame loop then runs at ~20 fps. */
+val LocalLyricsThrottle = compositionLocalOf { false }
+
 @Composable
 private fun SyncedLyrics(
     lyrics: Lyrics,
@@ -150,11 +154,13 @@ private fun SyncedLyrics(
     var positioned by remember(lyrics) { mutableStateOf(false) }
     val latestPosition by rememberUpdatedState(positionMs)
     val latestPlaying by rememberUpdatedState(isPlaying)
+    val latestThrottle by rememberUpdatedState(LocalLyricsThrottle.current)
 
     // Frame clock: `frame` is only read in draw phases, so this does not recompose lines.
     LaunchedEffect(lyrics) {
         while (true) {
-            if (latestPlaying) withFrameNanos { } else delay(120)
+            // Per-frame redraws (with blur) behind an open sheet make its scrolling janky.
+            if (!latestPlaying) delay(120) else if (latestThrottle) delay(50) else withFrameNanos { }
             val p = latestPosition()
             frame.longValue = p
             val now = lyrics.activeAt(p)

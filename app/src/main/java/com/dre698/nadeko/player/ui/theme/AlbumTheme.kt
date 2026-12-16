@@ -80,7 +80,7 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
                 seedColor = it,
                 isDark = dark,
                 style = PaletteStyle.TonalSpot,
-                specVersion = ColorSpec.SpecVersion.SPEC_2021,
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
         } ?: base
     }

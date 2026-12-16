@@ -119,6 +119,7 @@ import com.dre698.nadeko.player.lyrics.LyricsUi
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.ui.components.LyricsOptionsSheet
+import com.dre698.nadeko.player.ui.components.LocalLyricsThrottle
 import com.dre698.nadeko.player.ui.components.LyricsPane
 import com.dre698.nadeko.player.ui.components.MorphIconButton
 import com.dre698.nadeko.player.ui.components.WavySeekBar
@@ -296,7 +297,7 @@ fun FullPlayer(
                 }
             }
     ) {
-        CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer, LocalLyricsThrottle provides showLyricsMenu) {
         if (showLyrics) {
             // Lyrics fill the screen and fade out as they pass behind the title pill and the controls.
             var topPx by remember { mutableIntStateOf(0) }
