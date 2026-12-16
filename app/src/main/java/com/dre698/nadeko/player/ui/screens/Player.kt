@@ -454,7 +454,7 @@ fun FullPlayer(
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ToggleSegment(shuffle, controller::toggleShuffle, outer = true) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
+                    ToggleSegment(shuffle, controller::toggleShuffle, position = -1) { Icon(Icons.Rounded.Shuffle, tr("Shuffle")) }
                     ToggleSegment(repeat != Player.REPEAT_MODE_OFF, controller::cycleRepeat) {
                         Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, tr("Repeat"))
                     }
@@ -479,7 +479,7 @@ fun FullPlayer(
                                     Toast.makeText(context, tr("Couldn't update the like on YouTube Music"), Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        }, outer = true) {
+                        }, position = 1) {
                             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, tr("Favorite"))
                         }
                     }
@@ -548,7 +548,7 @@ private fun Modifier.edgeFade(top: () -> Int, bottom: () -> Int): Modifier =
         }
 
 @Composable
-private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, outer: Boolean = false, icon: @Composable () -> Unit) {
+private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, position: Int = 0, icon: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     MorphIconButton(
         onClick = onClick,
@@ -556,7 +556,10 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, outer: 
         content = if (active) scheme.onSecondary else scheme.onSurface,
         modifier = Modifier.weight(1f),
         height = 56.dp,
-        restCorner = if (active || outer) 28.dp else 14.dp,
+        restCorner = if (active) 28.dp else 14.dp,
+        // Outer ends of the group stay fully round so they follow the container.
+        restCornerStart = if (active || position < 0) 28.dp else 14.dp,
+        restCornerEnd = if (active || position > 0) 28.dp else 14.dp,
         icon = icon,
     )
 }

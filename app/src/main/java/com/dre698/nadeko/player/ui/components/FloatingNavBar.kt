@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,6 +53,7 @@ private val BarPadding = 4.dp
 private val BarMaxWidth = 400.dp
 private val IconSize = 24.dp
 private val LabelGap = 8.dp
+private val BarCorner = 32.dp
 
 /** The spring may overshoot a little past 1 for a soft bounce, but never below 0. */
 private const val MaxExpansion = 1.1f
@@ -100,6 +103,7 @@ fun FloatingNavBar(
     }
 
     val topCorner by animateDpAsState(if (attached) 0.dp else 32.dp, label = "navTopCorner")
+    val flush = animateFloatAsState(if (attached) 1f else 0f, label = "navFlush")
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
@@ -127,6 +131,12 @@ fun FloatingNavBar(
                             expansion = expansions[index],
                             pillAlpha = pillAlphas[index],
                             pillColor = pillColor,
+                            edge = when (index) {
+                                0 -> -1
+                                destinations.lastIndex -> 1
+                                else -> 0
+                            },
+                            flush = flush,
                             onClick = { if (index != selectedIndex) onSelect(index) },
                         )
                     }
@@ -172,6 +182,8 @@ private fun NavItem(
     expansion: State<Float>,
     pillAlpha: State<Float>,
     pillColor: Color,
+    edge: Int,
+    flush: State<Float>,
     onClick: () -> Unit,
 ) {
     val tint = if (selected) {
@@ -184,11 +196,33 @@ private fun NavItem(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRoundRect(
-                    color = pillColor,
-                    cornerRadius = CornerRadius(size.height / 2f),
-                    alpha = pillAlpha.value.coerceIn(0f, 1f),
-                )
+                val alpha = pillAlpha.value.coerceIn(0f, 1f)
+                if (alpha <= 0f) return@drawBehind
+                // Docked under the mini player, the first/last pill grows into the bar's outer edge:
+                // flush on the side and top with a square top corner, bottom following the bar's curve.
+                val t = if (edge == 0) 0f else flush.value.coerceIn(0f, 1f)
+                val ext = BarPadding.toPx() * t
+                val half = size.height / 2f
+                val left = if (edge < 0) -ext else 0f
+                val right = if (edge > 0) size.width + ext else size.width
+                val top = -ext
+                val bottom = size.height + ext
+                val inner = (bottom - top) / 2f
+                val outerTop = half * (1f - t)
+                val outerBottom = half + (BarCorner.toPx() - half) * t
+                val tl = if (edge < 0) outerTop else inner
+                val bl = if (edge < 0) outerBottom else inner
+                val tr = if (edge > 0) outerTop else inner
+                val br = if (edge > 0) outerBottom else inner
+                val path = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left, top, right, bottom,
+                            CornerRadius(tl), CornerRadius(tr), CornerRadius(br), CornerRadius(bl),
+                        ),
+                    )
+                }
+                drawPath(path, pillColor, alpha = alpha)
             }
             .selectable(
                 selected = selected,

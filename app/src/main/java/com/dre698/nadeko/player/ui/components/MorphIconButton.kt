@@ -37,15 +37,22 @@ fun MorphIconButton(
     width: Dp = 56.dp,
     height: Dp = 56.dp,
     restCorner: Dp = height / 2,
+    restCornerStart: Dp = restCorner,
+    restCornerEnd: Dp = restCorner,
     pressedCorner: Dp = 14.dp,
     icon: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        targetValue = if (pressed) pressedCorner else restCorner,
+    val cornerStart by animateDpAsState(
+        targetValue = if (pressed) pressedCorner else restCornerStart,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "corner",
+        label = "cornerStart",
+    )
+    val cornerEnd by animateDpAsState(
+        targetValue = if (pressed) pressedCorner else restCornerEnd,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "cornerEnd",
     )
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
@@ -59,7 +66,7 @@ fun MorphIconButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(corner))
+            .clip(RoundedCornerShape(topStart = cornerStart, topEnd = cornerEnd, bottomEnd = cornerEnd, bottomStart = cornerStart))
             .background(container)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
