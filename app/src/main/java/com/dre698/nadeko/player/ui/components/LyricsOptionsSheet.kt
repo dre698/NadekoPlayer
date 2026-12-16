@@ -3,7 +3,22 @@ package com.dre698.nadeko.player.ui.components
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.FormatAlignLeft
+import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.FormatAlignRight
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,7 +69,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.dre698.nadeko.player.i18n.tr
 
-/** PixelPlayer-style lyrics menu: timing, display options, and saving/exporting the lyrics. */
+/** Lyrics menu: timing, display options, and saving/exporting the lyrics, grouped into connected cards. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsOptionsSheet(
@@ -69,6 +84,7 @@ fun LyricsOptionsSheet(
     val app = context.nadeko
     val settings = app.settings
     val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
     val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
     val align by settings.lyricsAlign.flow.collectAsStateWithLifecycle()
     val immersiveEnabled by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
@@ -93,110 +109,180 @@ fun LyricsOptionsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
-            Text(tr("Lyrics"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(
-                lyrics?.provider?.takeIf { it.isNotEmpty() } ?: tr("No lyrics loaded"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (lyrics?.synced == true) {
-                SectionLabel(tr("Timing"))
-                Row(
-                    Modifier.fillMaxWidth().height(52.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(-500 to "−0.5", -100 to "−0.1").forEach { (d, label) ->
-                        NudgeButton(label, Modifier.weight(1f)) { app.lyrics.setOffset(song, offset + d) }
-                    }
-                    NudgeButton(
-                        if (offset == 0) "0s" else "%+.1fs".format(java.util.Locale.ROOT, offset / 1000f),
-                        Modifier.weight(1.3f),
-                        highlighted = offset != 0,
-                    ) { app.lyrics.setOffset(song, 0) }
-                    listOf(100 to "+0.1", 500 to "+0.5").forEach { (d, label) ->
-                        NudgeButton(label, Modifier.weight(1f)) { app.lyrics.setOffset(song, offset + d) }
-                    }
-                }
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Text(tr("Lyrics"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    tr("Positive shows lines earlier, negative later. Saved per song."),
-                    modifier = Modifier.padding(top = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lyrics?.provider?.takeIf { it.isNotEmpty() } ?: tr("No lyrics loaded"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
                 )
             }
 
-            SectionLabel(tr("Display"))
-            if (lyrics?.hasTranslation == true) {
-                val translator by app.lyrics.translator.collectAsStateWithLifecycle()
-                ToggleRow(tr("Translation"), translator ?: tr("From the lyrics source"), settings.showTranslation)
-            }
-            if (lyrics?.hasRomanization == true) ToggleRow(tr("Romanization"), null, settings.showRomanization)
-            ToggleRow(tr("Blur inactive lines"), null, settings.blurLyrics)
-            ToggleRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
-            if (immersiveEnabled && lyrics?.synced == true) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { onImmersiveTempDisabled(!immersiveTempDisabled) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Immersive mode"), fontWeight = FontWeight.SemiBold)
+            if (lyrics?.synced == true) {
+                SectionLabel(tr("Timing"))
+                Surface(shape = RoundedCornerShape(28.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(-500 to "−0.5", -100 to "−0.1").forEach { (d, label) ->
+                                NudgeButton(label, Modifier.weight(1f)) { app.lyrics.setOffset(song, offset + d) }
+                            }
+                            NudgeButton(
+                                if (offset == 0) "0s" else "%+.1fs".format(java.util.Locale.ROOT, offset / 1000f),
+                                Modifier.weight(1.3f),
+                                highlighted = offset != 0,
+                            ) { app.lyrics.setOffset(song, 0) }
+                            listOf(100 to "+0.1", 500 to "+0.5").forEach { (d, label) ->
+                                NudgeButton(label, Modifier.weight(1f)) { app.lyrics.setOffset(song, offset + d) }
+                            }
+                        }
                         Text(
-                            tr("Hide the controls after a while. Off for this session only."),
+                            tr("Positive shows lines earlier, negative later. Saved per song."),
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = !immersiveTempDisabled, onCheckedChange = { onImmersiveTempDisabled(!it) })
-                }
-            }
-            Text(tr("Alignment"), modifier = Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("start" to tr("Left"), "center" to tr("Center"), "end" to tr("Right")).forEach { (key, label) ->
-                    FilterChip(selected = align == key, onClick = { settings.lyricsAlign.set(key) }, label = { Text(label) })
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Lyrics size"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text("$size%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            // 70% to 150% in steps of 10.
-            Slider(
-                value = size.toFloat(),
-                onValueChange = { settings.lyricsSize.set((it / 10f).roundToInt() * 10) },
-                valueRange = 70f..150f,
-                steps = 7,
+            SectionLabel(tr("Display"))
+            Group(
+                buildList<@Composable (Shape) -> Unit> {
+                    if (lyrics?.hasTranslation == true) add { shape ->
+                        val translator by app.lyrics.translator.collectAsStateWithLifecycle()
+                        ToggleRow(shape, Icons.Rounded.Translate, tr("Translation"), translator ?: tr("From the lyrics source"), settings.showTranslation)
+                    }
+                    if (lyrics?.hasRomanization == true) add { shape ->
+                        ToggleRow(shape, Icons.Rounded.SortByAlpha, tr("Romanization"), null, settings.showRomanization)
+                    }
+                    add { shape -> ToggleRow(shape, Icons.Rounded.BlurOn, tr("Blur inactive lines"), null, settings.blurLyrics) }
+                    add { shape -> ToggleRow(shape, Icons.Rounded.Visibility, tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics) }
+                    if (immersiveEnabled && lyrics?.synced == true) add { shape ->
+                        GroupRow(shape, { onImmersiveTempDisabled(!immersiveTempDisabled) }) {
+                            IconBadge(Icons.Rounded.Fullscreen)
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("Immersive mode"), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    tr("Hide the controls after a while. Off for this session only."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(checked = !immersiveTempDisabled, onCheckedChange = { onImmersiveTempDisabled(!it) })
+                        }
+                    }
+                },
             )
 
-            ActionItem(Icons.Rounded.Translate, tr("Translate lyrics"), tr("Translate to the app language")) {
-                onDismiss()
-                app.lyrics.translate(song) { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
-            }
+            SectionLabel(tr("Text"))
+            Group(
+                listOf<@Composable (Shape) -> Unit>(
+                    { shape ->
+                        GroupRow(shape, null) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(tr("Alignment"), fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    val options = listOf(
+                                        Triple("start", Icons.Rounded.FormatAlignLeft, tr("Left")),
+                                        Triple("center", Icons.Rounded.FormatAlignCenter, tr("Center")),
+                                        Triple("end", Icons.Rounded.FormatAlignRight, tr("Right")),
+                                    )
+                                    options.forEachIndexed { i, (key, icon, label) ->
+                                        val on = align == key
+                                        MorphIconButton(
+                                            onClick = { settings.lyricsAlign.set(key) },
+                                            container = if (on) scheme.primary else scheme.surfaceContainerHighest,
+                                            content = if (on) scheme.onPrimary else scheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                            height = 48.dp,
+                                            restCorner = if (on) 24.dp else 12.dp,
+                                            // The outer ends of the group stay fully round.
+                                            restCornerStart = if (on || i == 0) 24.dp else 12.dp,
+                                            restCornerEnd = if (on || i == options.lastIndex) 24.dp else 12.dp,
+                                        ) { Icon(icon, label) }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    { shape ->
+                        GroupRow(shape, null) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Lyrics size"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                    Surface(shape = CircleShape, color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
+                                        Text(
+                                            "$size%",
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                // 70% to 150% in steps of 10.
+                                Slider(
+                                    value = size.toFloat(),
+                                    onValueChange = { settings.lyricsSize.set((it / 10f).roundToInt() * 10) },
+                                    valueRange = 70f..150f,
+                                    steps = 7,
+                                )
+                            }
+                        }
+                    },
+                ),
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Group(
+                listOf<@Composable (Shape) -> Unit>(
+                    { shape ->
+                        ActionItem(shape, Icons.Rounded.Translate, tr("Translate lyrics"), tr("Translate to the app language")) {
+                            onDismiss()
+                            app.lyrics.translate(song) { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                        }
+                    },
+                ),
+            )
 
             SectionLabel(tr("Lyrics file"))
-            ActionItem(Icons.Rounded.Save, tr("Save lyrics"), tr("Keep them for good; clearing the cache won't remove them")) {
-                app.lyrics.keep(song) { ok ->
-                    Toast.makeText(context, if (ok) tr("Lyrics saved") else tr("Nothing to save"), Toast.LENGTH_SHORT).show()
-                }
-            }
-            ActionItem(Icons.Rounded.IosShare, tr("Export as file"), tr("Write the lyrics as .ttml or .lrc")) {
-                scope.launch {
-                    val ext = app.lyrics.rawExtension(song)
-                    if (ext == null) {
-                        Toast.makeText(context, tr("Nothing to export"), Toast.LENGTH_SHORT).show()
-                    } else {
-                        exporter.launch("${song.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")}.$ext")
-                    }
-                }
-            }
-            ActionItem(Icons.Rounded.FileOpen, tr("Choose file"), tr(".ttml, .lrc or .txt")) { onDismiss(); onChooseFile() }
-            ActionItem(Icons.Rounded.Refresh, tr("Search again"), tr("Look the lyrics up online once more")) { onDismiss(); app.lyrics.refetch(song) }
-            ActionItem(Icons.Rounded.Delete, tr("Remove saved lyrics"), null) { onDismiss(); app.lyrics.clear(song) }
+            Group(
+                listOf<@Composable (Shape) -> Unit>(
+                    { shape ->
+                        ActionItem(shape, Icons.Rounded.Save, tr("Save lyrics"), tr("Keep them for good; clearing the cache won't remove them")) {
+                            app.lyrics.keep(song) { ok ->
+                                Toast.makeText(context, if (ok) tr("Lyrics saved") else tr("Nothing to save"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    { shape ->
+                        ActionItem(shape, Icons.Rounded.IosShare, tr("Export as file"), tr("Write the lyrics as .ttml or .lrc")) {
+                            scope.launch {
+                                val ext = app.lyrics.rawExtension(song)
+                                if (ext == null) {
+                                    Toast.makeText(context, tr("Nothing to export"), Toast.LENGTH_SHORT).show()
+                                } else {
+                                    exporter.launch("${song.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")}.$ext")
+                                }
+                            }
+                        }
+                    },
+                    { shape -> ActionItem(shape, Icons.Rounded.FileOpen, tr("Choose file"), tr(".ttml, .lrc or .txt")) { onDismiss(); onChooseFile() } },
+                    { shape -> ActionItem(shape, Icons.Rounded.Refresh, tr("Search again"), tr("Look the lyrics up online once more")) { onDismiss(); app.lyrics.refetch(song) } },
+                    { shape -> ActionItem(shape, Icons.Rounded.Delete, tr("Remove saved lyrics"), null, danger = true) { onDismiss(); app.lyrics.clear(song) } },
+                ),
+            )
         }
     }
 }
@@ -205,11 +291,55 @@ fun LyricsOptionsSheet(
 private fun SectionLabel(text: String) {
     Text(
         text,
-        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
     )
+}
+
+/** Connected card group: big outer corners, small corners between neighbours, thin gaps. */
+@Composable
+private fun Group(items: List<@Composable (Shape) -> Unit>) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        items.forEachIndexed { i, item ->
+            val big = 24.dp
+            val small = 6.dp
+            val top = if (i == 0) big else small
+            val bottom = if (i == items.lastIndex) big else small
+            item(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(shape: Shape, onClick: (() -> Unit)?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val inner: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+    if (onClick != null) {
+        Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) { inner() }
+    } else {
+        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) { inner() }
+    }
+}
+
+@Composable
+private fun IconBadge(icon: ImageVector, danger: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (danger) scheme.errorContainer else scheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = if (danger) scheme.onErrorContainer else scheme.onSecondaryContainer)
+    }
 }
 
 @Composable
@@ -224,16 +354,15 @@ private fun NudgeButton(text: String, modifier: Modifier, highlighted: Boolean =
             containerColor = if (highlighted) scheme.primary else scheme.secondaryContainer,
             contentColor = if (highlighted) scheme.onPrimary else scheme.onSecondaryContainer,
         ),
-    ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ) { Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 @Composable
-private fun ToggleRow(title: String, subtitle: String?, pref: BoolPref) {
+private fun ToggleRow(shape: Shape, icon: ImageVector, title: String, subtitle: String?, pref: BoolPref) {
     val checked by pref.flow.collectAsStateWithLifecycle()
-    Row(
-        Modifier.fillMaxWidth().clickable { pref.set(!checked) }.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    GroupRow(shape, { pref.set(!checked) }) {
+        IconBadge(icon)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             if (subtitle != null) {
@@ -246,15 +375,12 @@ private fun ToggleRow(title: String, subtitle: String?, pref: BoolPref) {
 }
 
 @Composable
-private fun ActionItem(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ActionItem(shape: Shape, icon: ImageVector, title: String, subtitle: String?, danger: Boolean = false, onClick: () -> Unit) {
+    GroupRow(shape, onClick) {
+        IconBadge(icon, danger)
         Spacer(Modifier.width(16.dp))
-        Column {
-            Text(title, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -152,6 +152,7 @@ object I18n {
         "Timing" to "Waktu",
         "Positive shows lines earlier, negative later. Saved per song." to "Positif menampilkan baris lebih awal, negatif lebih lambat. Disimpan per lagu.",
         "Display" to "Tampilan",
+        "Text" to "Teks",
         "Translation" to "Terjemahan",
         "Romanization" to "Romanisasi",
         "Immersive mode" to "Mode imersif",
