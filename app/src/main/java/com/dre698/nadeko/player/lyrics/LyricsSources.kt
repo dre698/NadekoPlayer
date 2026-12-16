@@ -75,12 +75,12 @@ internal class LyricsSources(context: Context) {
 
     fun all(includeTtml: Boolean): List<Source> = buildList {
         if (includeTtml) {
-            add(Source("Better Lyrics", false, this::betterLyrics))
-            add(Source("Apple Music", false, this::paxsenix))
-            add(Source("Binimum", false, this::binimum))
-            add(Source("LyricsPlus", false, this::lyricsPlus))
+            add(Source("Better Lyrics", false, this@LyricsSources::betterLyrics))
+            add(Source("Apple Music", false, this@LyricsSources::paxsenix))
+            add(Source("Binimum", false, this@LyricsSources::binimum))
+            add(Source("LyricsPlus", false, this@LyricsSources::lyricsPlus))
         }
-        add(Source("LRCLIB", true, this::lrclib))
+        add(Source("LRCLIB", true, this@LyricsSources::lrclib))
     }
 
     // ---- Better Lyrics ----------------------------------------------------------------
