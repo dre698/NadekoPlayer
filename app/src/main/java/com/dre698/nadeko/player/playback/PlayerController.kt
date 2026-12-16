@@ -27,6 +27,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     private val prefs = context.getSharedPreferences("nadeko_playback", Context.MODE_PRIVATE)
     private var savedQueueKey = ""
     private var restored = false
+    private var libraryLoaded = false
 
     private val _currentSong = MutableStateFlow<Song?>(null)
     val currentSong: StateFlow<Song?> = _currentSong
@@ -103,6 +104,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     fun setLibrary(songs: List<Song>) {
         library = songs.associateBy { it.id.toString() }
+        libraryLoaded = true
         controller?.let { refresh(it) }
         restoreIfEmpty()
     }
@@ -129,11 +131,12 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
             .apply()
     }
 
-    /** Puts the last queue back, paused, when the player is empty. Needs both the controller and the library. */
+    /** Puts the last queue back, paused, when the player is empty. Needs both the controller and the full library. */
     private fun restoreIfEmpty() {
         if (restored) return
         val c = controller ?: return
-        if (library.isEmpty()) return
+        // Cached remote songs are registered before the local scan; restoring then would drop every local song.
+        if (!libraryLoaded) return
         restored = true
         if (c.mediaItemCount > 0) return
         val ids = prefs.getString("queue", null)?.split(',')?.filter { it.isNotEmpty() } ?: return
