@@ -76,6 +76,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.dre698.nadeko.player.data.PlaylistStore
@@ -281,36 +287,59 @@ fun FullPlayer(
             }
     ) {
         CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            if (showLyrics) {
-                val s = song
-                AnimatedVisibility(
-                    visible = !immersive,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-                ) {
-                    if (s != null) NowPlayingPill(s, onClick = { showLyrics = false })
-                }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
-                    if (s != null) {
-                        LyricsBlock(s, playing, immersive, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
+        if (showLyrics) {
+            // Lyrics fill the screen and fade out as they pass behind the title pill and the controls.
+            var topPx by remember { mutableIntStateOf(0) }
+            var bottomPx by remember { mutableIntStateOf(0) }
+            val s = song
+            Box(Modifier.fillMaxSize()) {
+                if (s != null) {
+                    Box(Modifier.fillMaxSize().edgeFade({ topPx }, { bottomPx }).padding(horizontal = 24.dp)) {
+                        LyricsBlock(s, playing, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
                     }
                 }
-                AnimatedVisibility(
-                    visible = !immersive,
-                    enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                Column(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth().onSizeChanged { topPx = it.height }
+                        .statusBarsPadding().padding(horizontal = 24.dp),
                 ) {
-                    LyricsControls(
-                        playing = playingState,
-                        synced = lyricsSynced,
-                        static = staticLyrics,
-                        onStatic = { staticLyrics = it },
-                        onBack = { showLyrics = false },
-                        onMore = { showLyricsMenu = true },
-                    )
+                    AnimatedVisibility(
+                        visible = !immersive,
+                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    ) {
+                        Column {
+                            if (s != null) NowPlayingPill(s, onClick = { showLyrics = false })
+                            Text(
+                                (lyricsUi as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
                 }
-            } else {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomPx = it.height }
+                        .navigationBarsPadding().padding(horizontal = 24.dp),
+                ) {
+                    AnimatedVisibility(
+                        visible = !immersive,
+                        enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                    ) {
+                        LyricsControls(
+                            playing = playingState,
+                            synced = lyricsSynced,
+                            static = staticLyrics,
+                            onStatic = { staticLyrics = it },
+                            onBack = { showLyrics = false },
+                            onMore = { showLyricsMenu = true },
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MorphIconButton(onClick = onCollapse, container = scheme.onPrimary, content = scheme.primary, width = 48.dp, height = 48.dp) {
                         Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"))
@@ -466,6 +495,31 @@ fun FullPlayer(
         )
     }
 }
+
+/** Fades content out towards the top and bottom edges, over the areas covered by the overlaid bars. */
+private fun Modifier.edgeFade(top: () -> Int, bottom: () -> Int): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val h = size.height
+            if (h <= 0f) return@drawWithContent
+            val soft = 40.dp.toPx()
+            val t = top().toFloat()
+            val b = bottom().toFloat()
+            val topEnd = ((t + soft) / h).coerceAtMost(0.45f)
+            val bottomStart = (1f - (b + soft) / h).coerceAtLeast(0.55f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    topEnd * 0.6f to Color.Black.copy(alpha = 0.2f),
+                    topEnd to Color.Black,
+                    bottomStart to Color.Black,
+                    bottomStart + (1f - bottomStart) * 0.4f to Color.Black.copy(alpha = 0.2f),
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 @Composable
 private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
@@ -635,7 +689,6 @@ private fun SeekSection(song: Song?) {
 private fun LyricsBlock(
     song: Song,
     playing: Boolean,
-    immersive: Boolean,
     static: Boolean,
     textScale: Float,
     onChooseFile: () -> Unit,
@@ -659,14 +712,6 @@ private fun LyricsBlock(
     }
 
     Column(Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = !immersive, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Text(
-                text = (ui as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-            )
-        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (val state = ui) {
                 is LyricsUi.Ready -> LyricsPane(

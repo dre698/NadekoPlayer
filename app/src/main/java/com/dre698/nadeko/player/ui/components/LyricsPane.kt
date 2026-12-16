@@ -112,7 +112,7 @@ fun LyricsPane(
 
 @Composable
 private fun PlainLyrics(lyrics: Lyrics, color: Color, align: TextAlign, textScale: Float, modifier: Modifier) {
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 24.dp, horizontal = 8.dp)) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 140.dp, bottom = 220.dp)) {
         itemsIndexed(lyrics.lines) { _, line ->
             Text(
                 text = line.text.ifEmpty { " " },
