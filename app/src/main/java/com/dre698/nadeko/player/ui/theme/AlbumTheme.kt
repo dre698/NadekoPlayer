@@ -27,6 +27,7 @@ import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.nadeko
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
+import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -63,7 +64,6 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val settings = context.nadeko.settings
     val enabled by settings.albumTheme.flow.collectAsStateWithLifecycle()
-    val specName by settings.colorSpec.flow.collectAsStateWithLifecycle()
     val dark = isSystemInDarkTheme()
     val base = MaterialTheme.colorScheme
 
@@ -71,13 +71,13 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     LaunchedEffect(song?.id, enabled) {
         seed = if (enabled && song != null) AlbumSeeds.seed(context, song) else null
     }
-    val target = remember(seed, dark, specName, base) {
+    val target = remember(seed, dark, base) {
         seed?.let {
             dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
                 style = PaletteStyle.TonalSpot,
-                specVersion = specOf(specName),
+                specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
         } ?: base
     }

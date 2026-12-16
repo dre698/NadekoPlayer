@@ -30,10 +30,7 @@ internal val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
-internal fun specOf(name: String): ColorSpec.SpecVersion =
-    ColorSpec.SpecVersion.entries.firstOrNull { it.name == name } ?: ColorSpec.SpecVersion.SPEC_2025
-
-/** Color scheme generated with Material Color Utilities; the spec version is user-selectable. */
+/** Color scheme generated with Material Color Utilities (2025 spec). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NadekoTheme(content: @Composable () -> Unit) {
@@ -41,20 +38,18 @@ fun NadekoTheme(content: @Composable () -> Unit) {
     val settings = context.nadeko.settings
     val dark = isSystemInDarkTheme()
     val dynamic by settings.dynamicColor.flow.collectAsStateWithLifecycle()
-    val specName by settings.colorSpec.flow.collectAsStateWithLifecycle()
 
     val seed = if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Color(context.getColor(android.R.color.system_accent1_500))
     } else {
         FallbackSeed
     }
-    val spec = specOf(specName)
-    val scheme = remember(seed, dark, spec) {
+    val scheme = remember(seed, dark) {
         dynamicColorScheme(
             seedColor = seed,
             isDark = dark,
             style = PaletteStyle.TonalSpot,
-            specVersion = spec,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025,
         )
     }
     MaterialExpressiveTheme(

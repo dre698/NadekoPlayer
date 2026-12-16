@@ -51,7 +51,6 @@ import com.dre698.nadeko.player.data.StringPref
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.dre698.nadeko.player.nadeko
-import com.materialkolor.dynamiccolor.ColorSpec
 import com.dre698.nadeko.player.i18n.tr
 
 @Composable
@@ -89,25 +88,6 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
                 SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
             }
             SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme)
-            val spec by settings.colorSpec.flow.collectAsStateWithLifecycle()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(tr("Color spec"), fontWeight = FontWeight.SemiBold)
-                Text(
-                    tr("Version of the Material color specification used to build the palette"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ColorSpec.SpecVersion.entries.forEach { entry ->
-                        FilterChip(
-                            selected = entry.name == spec,
-                            onClick = { settings.colorSpec.set(entry.name) },
-                            label = { Text(entry.name.removePrefix("SPEC_")) },
-                        )
-                    }
-                }
-            }
         }
 
         Section(tr("Player")) {

@@ -69,8 +69,6 @@ object I18n {
         "Take the accent color from your wallpaper" to "Ambil warna aksen dari wallpaper",
         "Album colors in player" to "Warna album di pemutar",
         "Tint the player with colors from the cover" to "Warnai pemutar dengan warna dari sampul",
-        "Color spec" to "Spesifikasi warna",
-        "Version of the Material color specification used to build the palette" to "Versi spesifikasi warna Material untuk membuat palet",
         "Player" to "Pemutar",
         "Immersive lyrics" to "Lirik imersif",
         "Hide the controls while lyrics are open and idle" to "Sembunyikan kontrol saat lirik terbuka dan tidak disentuh",

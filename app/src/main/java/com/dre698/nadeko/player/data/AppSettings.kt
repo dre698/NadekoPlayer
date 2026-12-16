@@ -73,7 +73,6 @@ class AppSettings(context: Context) {
     val aiBaseUrl = StringPref(prefs, "ai_base_url", "https://api.openai.com/v1")
 
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
-    val colorSpec = StringPref(prefs, "color_spec", "SPEC_2025")
     val albumTheme = BoolPref(prefs, "album_theme", true)
 
     val fetchOnline = BoolPref(prefs, "fetch_online", true)
