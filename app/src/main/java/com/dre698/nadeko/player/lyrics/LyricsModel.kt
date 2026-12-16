@@ -105,7 +105,10 @@ class Lyrics(
                 out += l
                 sungUntil = maxOf(sungUntil, l.end)
             }
-            return if (out.isEmpty()) null else Lyrics(Romanizer.apply(out), true, false, provider)
+            if (out.isEmpty()) return null
+            // "TTML" is only the file format; say so when it has no per-word timing.
+            val label = if (out.any { it.words != null }) provider else provider.replaceFirst("TTML", "TTML (line)")
+            return Lyrics(Romanizer.apply(out), true, false, label)
         }
     }
 }

@@ -344,9 +344,13 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                     if (list[i].core) failed = true
                     continue
                 }
-                res.onSuccess { f -> if (f != null && fits(q, f.lyrics)) found[i] = f }
+                res.onSuccess { f ->
+                    android.util.Log.i("Lyrics", "${list[i].name}: " + (f?.lyrics?.let { "${it.provider}, words=${it.wordSynced}" } ?: "none"))
+                    if (f != null && fits(q, f.lyrics)) found[i] = f
+                }
                     .onFailure { e ->
                         if (e is CancellationException) throw e
+                        android.util.Log.w("Lyrics", "${list[i].name} failed", e)
                         if (list[i].core) failed = true
                     }
                 if (found[i]?.lyrics?.wordSynced == true) break

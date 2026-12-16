@@ -118,9 +118,16 @@ internal class LyricsSources(context: Context) {
 
     private fun fromPaxsenix(o: JSONObject): Found? {
         val label = "TTML · Apple Music"
-        ttmlFound(o.optStringOrNull("ttmlContent"), label)?.let { return it }
+        // Line-only TTML must not hide word timing that the same response carries in another field.
+        val ttml = ttmlFound(o.optStringOrNull("ttmlContent"), label)
+        if (ttml?.lyrics?.wordSynced == true) return ttml
+        var lineOnly = ttml
         o.optStringOrNull("elrc")?.let { elrc ->
-            LrcParser.parse(elrc, "LRC · Apple Music")?.takeIf { it.synced }?.let { return Found(it, "lrc", elrc) }
+            LrcParser.parse(elrc, "LRC · Apple Music")?.takeIf { it.synced }?.let {
+                val found = Found(it, "lrc", elrc)
+                if (it.wordSynced) return found
+                if (lineOnly == null) lineOnly = found
+            }
         }
         val content = o.optJSONArray("content")
         if (o.optString("type").equals("Syllable", true) && content != null) {
@@ -141,7 +148,7 @@ internal class LyricsSources(context: Context) {
                 Lyrics.fromTimed(lines, label)?.let { return Found(it, "ttml", TtmlWriter.write(lines)) }
             }
         }
-        return null
+        return lineOnly
     }
 
     private fun searchApple(term: String): JSONArray? {
