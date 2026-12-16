@@ -50,7 +50,22 @@ class Lyrics(
         return found
     }
 
+    /**
+     * Every line being sung at [ms], oldest first: the latest one started, plus earlier ones whose words
+     * are still running or that started together with it (duets, overlapping vocals).
+     */
+    fun activeAt(ms: Long): List<Int> {
+        val last = indexAt(ms)
+        if (last < 0) return emptyList()
+        val start = lines[last].time
+        return (maxOf(0, last - OVERLAP_LOOKBACK)..last).filter { i ->
+            val l = lines[i]
+            i == last || (!l.isInterlude && (l.end > ms || l.time == start))
+        }
+    }
+
     companion object {
+        private const val OVERLAP_LOOKBACK = 6
         const val INTERLUDE_GAP_MS = 5000L
         const val DEFAULT_WORD_MS = 300L
 
@@ -72,18 +87,19 @@ class Lyrics(
         fun fromTimed(input: List<LyricLine>, provider: String): Lyrics? {
             val timed = input.sortedBy { it.time }
             val out = ArrayList<LyricLine>(timed.size)
+            var sungUntil = -1L
             for (i in timed.indices) {
                 val l = timed[i]
                 val blank = l.text.isEmpty()
                 if (blank && (out.isEmpty() || out.last().text.isEmpty() || i == timed.size - 1)) continue
                 if (!blank && out.isNotEmpty()) {
-                    val prev = out.last()
-                    val end = prev.end
-                    if (end > 0 && prev.text.isNotEmpty() && l.time - end >= INTERLUDE_GAP_MS) {
-                        out += LyricLine(end, "")
+                    // The longest-running line decides, not just the previous one (overlapping vocals).
+                    if (sungUntil > 0 && out.last().text.isNotEmpty() && l.time - sungUntil >= INTERLUDE_GAP_MS) {
+                        out += LyricLine(sungUntil, "")
                     }
                 }
                 out += l
+                sungUntil = maxOf(sungUntil, l.end)
             }
             return if (out.isEmpty()) null else Lyrics(Romanizer.apply(out), true, false, provider)
         }

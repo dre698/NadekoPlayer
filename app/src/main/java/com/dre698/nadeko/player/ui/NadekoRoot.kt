@@ -67,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -214,6 +215,40 @@ private fun MainContent() {
             setExpanded(target, f)
         },
     )
+    // The open player has its own drag: pulling up past fully expanded opens the queue.
+    var showQueue by remember { mutableStateOf(false) }
+    val queueSwipe = with(LocalDensity.current) { 72.dp.toPx() }
+    val pullUp = remember { floatArrayOf(0f) }
+    val draggedDown = remember { booleanArrayOf(false) }
+    val playerDrag = rememberDraggableState { delta ->
+        if (!draggedDown[0] && expansion.value >= 0.999f && (delta < 0f || pullUp[0] > 0f)) {
+            pullUp[0] = (pullUp[0] - delta).coerceAtLeast(0f)
+        } else {
+            draggedDown[0] = true
+            scope.launch { expansion.snapTo((expansion.value - delta / containerH).coerceIn(0f, 1f)) }
+        }
+    }
+    val playerDragModifier = Modifier.draggable(
+        state = playerDrag,
+        orientation = Orientation.Vertical,
+        onDragStarted = {
+            pullUp[0] = 0f
+            draggedDown[0] = false
+        },
+        onDragStopped = { v ->
+            if (draggedDown[0]) {
+                val f = -v / containerH
+                val target = when {
+                    f > 1.2f -> true
+                    f < -1.2f -> false
+                    else -> expansion.value > 0.5f
+                }
+                setExpanded(target, f)
+            } else if (pullUp[0] > queueSwipe || (pullUp[0] > 0f && v < -1200f)) {
+                showQueue = true
+            }
+        },
+    )
     var addTarget by remember { mutableStateOf<Song?>(null) }
 
     val albums = remember(songs) {
@@ -336,6 +371,8 @@ private fun MainContent() {
             AlbumTheme(current) {
                 FullPlayer(
                     onCollapse = { setExpanded(false) },
+                    showQueue = showQueue,
+                    onShowQueueChange = { showQueue = it },
                     onOpenArtist = { name ->
                         setExpanded(false)
                         tab = 2
@@ -353,7 +390,7 @@ private fun MainContent() {
                             shape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = b * 32.dp.toPx(), bottomStart = b * 32.dp.toPx())
                             clip = true
                         }
-                        .then(sheetDragModifier),
+                        .then(playerDragModifier),
                 )
             }
         }

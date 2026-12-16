@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,7 +128,7 @@ private fun SyncedLyrics(
 ) {
     val listState = rememberLazyListState()
     val frame = remember(lyrics) { mutableLongStateOf(positionMs()) }
-    var active by remember(lyrics) { mutableIntStateOf(lyrics.indexAt(positionMs())) }
+    var active by remember(lyrics) { mutableStateOf(lyrics.activeAt(positionMs())) }
     var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
     var positioned by remember(lyrics) { mutableStateOf(false) }
     val latestPosition by rememberUpdatedState(positionMs)
@@ -141,8 +140,8 @@ private fun SyncedLyrics(
             if (latestPlaying) withFrameNanos { } else delay(120)
             val p = latestPosition()
             frame.longValue = p
-            val i = lyrics.indexAt(p)
-            if (i != active) active = i
+            val now = lyrics.activeAt(p)
+            if (now != active) active = now
         }
     }
 
@@ -157,7 +156,8 @@ private fun SyncedLyrics(
     LaunchedEffect(active, followAfter) {
         val wait = followAfter - SystemClock.uptimeMillis()
         if (wait > 0) delay(wait)
-        val target = active.coerceAtLeast(0)
+        // The oldest line still being sung anchors the view, so overlapping lines stay visible below it.
+        val target = active.firstOrNull() ?: 0
         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
         if (info != null && positioned) {
             val delta = info.offset.toFloat()
@@ -179,8 +179,8 @@ private fun SyncedLyrics(
         ) {
             itemsIndexed(lyrics.lines) { i, line ->
                 val role = when {
-                    i == active -> LineRole.Active
-                    i < active -> LineRole.Past
+                    i in active -> LineRole.Active
+                    i < (active.lastOrNull() ?: -1) -> LineRole.Past
                     else -> LineRole.Future
                 }
                 val next = lyrics.lines.getOrNull(i + 1)?.time ?: (line.time + 4000L)
@@ -190,7 +190,7 @@ private fun SyncedLyrics(
                     line = line,
                     nextTime = next,
                     role = role,
-                    distance = if (active < 0) 4 else minOf(abs(i - active), 4),
+                    distance = minOf(active.minOfOrNull { abs(i - it) } ?: 4, 4),
                     frame = frame,
                     color = color,
                     showTranslation = showTranslation,

@@ -174,7 +174,13 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier: Modifier = Modifier) {
+fun FullPlayer(
+    onCollapse: () -> Unit,
+    onOpenArtist: (String) -> Unit,
+    showQueue: Boolean,
+    onShowQueueChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val app = context.nadeko
     val controller = app.controller
@@ -191,7 +197,6 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
     val scope = rememberCoroutineScope()
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    var showQueue by remember { mutableStateOf(false) }
     var showArtists by remember { mutableStateOf(false) }
     var showLyricsMenu by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }
@@ -279,7 +284,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
                             textAlign = TextAlign.Center,
                         )
                     }
-                    IconButton(onClick = { showQueue = true }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue")) }
+                    IconButton(onClick = { onShowQueueChange(true) }) { Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue")) }
                 }
             }
 
@@ -410,7 +415,7 @@ fun FullPlayer(onCollapse: () -> Unit, onOpenArtist: (String) -> Unit, modifier:
         }
     }
 
-    if (showQueue) QueueSheet(onDismiss = { showQueue = false })
+    if (showQueue) QueueSheet(onDismiss = { onShowQueueChange(false) })
     if (showArtists) {
         ArtistPickerSheet(
             artists = song?.artists.orEmpty(),
