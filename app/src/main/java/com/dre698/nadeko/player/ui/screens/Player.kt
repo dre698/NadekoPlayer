@@ -63,6 +63,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -259,8 +261,7 @@ fun FullPlayer(
     Box(
         modifier
             .fillMaxSize()
-            .background(scheme.surface)
-            .background(scheme.primaryContainer.copy(alpha = 0.4f))
+            .background(scheme.primaryContainer)
             // Swallow touches so the library underneath cannot be tapped through the player.
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
@@ -279,6 +280,7 @@ fun FullPlayer(
                 }
             }
     ) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             if (showLyrics) {
                 val s = song
@@ -310,7 +312,7 @@ fun FullPlayer(
                 }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MorphIconButton(onClick = onCollapse, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 48.dp, height = 48.dp) {
+                    MorphIconButton(onClick = onCollapse, container = scheme.onPrimary, content = scheme.primary, width = 48.dp, height = 48.dp) {
                         Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"))
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -320,10 +322,10 @@ fun FullPlayer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                         )
                     }
-                    MorphIconButton(onClick = { onShowQueueChange(true) }, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
+                    MorphIconButton(onClick = { onShowQueueChange(true) }, container = scheme.onPrimary, content = scheme.primary, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
                         Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue"))
                     }
                 }
@@ -368,7 +370,7 @@ fun FullPlayer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium,
-                            color = scheme.onSurfaceVariant,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
@@ -377,7 +379,7 @@ fun FullPlayer(
                                 },
                         )
                     }
-                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer) {
+                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary) {
                         Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
                     }
                 }
@@ -386,20 +388,20 @@ fun FullPlayer(
                 SeekSection(song)
 
                 Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MorphIconButton(onClick = controller::previous, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, modifier = Modifier.weight(1f), height = 88.dp) {
+                    MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f), height = 88.dp) {
                         Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(32.dp))
                     }
                     MorphIconButton(
                         onClick = controller::togglePlay,
-                        container = scheme.primary,
-                        content = scheme.onPrimary,
+                        container = scheme.tertiary,
+                        content = scheme.onTertiary,
                         modifier = Modifier.weight(1f),
                         height = 88.dp,
                         restCorner = if (playingState) 28.dp else 44.dp,
                     ) {
                         Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(40.dp))
                     }
-                    MorphIconButton(onClick = controller::next, container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, modifier = Modifier.weight(1f), height = 88.dp) {
+                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f), height = 88.dp) {
                         Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(32.dp))
                     }
                 }
@@ -409,7 +411,7 @@ fun FullPlayer(
                         .fillMaxWidth()
                         .padding(bottom = 16.dp)
                         .clip(RoundedCornerShape(36.dp))
-                        .background(scheme.surfaceContainerLow)
+                        .background(scheme.surfaceContainerLowest.copy(alpha = 0.7f))
                         .padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -428,6 +430,8 @@ fun FullPlayer(
                     }
                 }
             }
+        }
+
         }
 
         AnimatedVisibility(
@@ -468,8 +472,8 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @
     val scheme = MaterialTheme.colorScheme
     MorphIconButton(
         onClick = onClick,
-        container = if (active) scheme.primary else scheme.surfaceContainerHighest,
-        content = if (active) scheme.onPrimary else scheme.onSurfaceVariant,
+        container = if (active) scheme.secondary else scheme.surfaceContainerHigh,
+        content = if (active) scheme.onSecondary else scheme.onSurface,
         modifier = Modifier.weight(1f),
         height = 56.dp,
         restCorner = if (active) 28.dp else 14.dp,
@@ -480,7 +484,7 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, icon: @
 @Composable
 private fun NowPlayingPill(song: Song, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = RoundedCornerShape(40.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.padding(top = 8.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(40.dp), color = scheme.onPrimary, contentColor = scheme.onPrimaryContainer, modifier = Modifier.padding(top = 8.dp)) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             SongArt(song, Modifier.size(48.dp), RoundedCornerShape(24.dp))
             Spacer(Modifier.width(12.dp))
@@ -491,7 +495,7 @@ private fun NowPlayingPill(song: Song, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                 )
             }
         }
@@ -515,8 +519,8 @@ private fun LyricsControls(
         Row(verticalAlignment = Alignment.CenterVertically) {
             MorphIconButton(
                 onClick = controller::togglePlay,
-                container = scheme.primary,
-                content = scheme.onPrimary,
+                container = scheme.tertiary,
+                content = scheme.onTertiary,
                 width = 72.dp,
                 height = 72.dp,
                 restCorner = if (playing) 22.dp else 36.dp,
@@ -524,17 +528,19 @@ private fun LyricsControls(
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) tr("Pause") else tr("Play"), Modifier.size(34.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Surface(shape = RoundedCornerShape(36.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
+            Surface(shape = RoundedCornerShape(36.dp), color = scheme.onPrimary, modifier = Modifier.weight(1f)) {
                 WavySeekBar(
                     progress = if (duration > 0) position.toFloat() / duration else 0f,
                     isPlaying = playing,
                     onSeek = { f -> controller.seekTo((f * duration).toLong()) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = scheme.primary,
+                    trackColor = scheme.primary.copy(alpha = 0.3f),
                 )
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MorphIconButton(onClick = onBack, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 52.dp, height = 52.dp) {
+            MorphIconButton(onClick = onBack, container = scheme.onPrimary, content = scheme.primary, width = 52.dp, height = 52.dp) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"))
             }
             if (synced) {
@@ -542,8 +548,8 @@ private fun LyricsControls(
                     val selected = static == value
                     MorphIconButton(
                         onClick = { onStatic(value) },
-                        container = if (selected) scheme.primary else scheme.surfaceContainerHigh,
-                        content = if (selected) scheme.onPrimary else scheme.onSurface,
+                        container = if (selected) scheme.primary else scheme.onPrimary,
+                        content = if (selected) scheme.onPrimary else scheme.primary,
                         modifier = Modifier.weight(1f),
                         height = 52.dp,
                         restCorner = if (selected) 26.dp else 12.dp,
@@ -552,7 +558,7 @@ private fun LyricsControls(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            MorphIconButton(onClick = onMore, container = scheme.surfaceContainerHigh, content = scheme.onSurface, width = 52.dp, height = 52.dp) {
+            MorphIconButton(onClick = onMore, container = scheme.onPrimary, content = scheme.primary, width = 52.dp, height = 52.dp) {
                 Icon(Icons.Rounded.MoreVert, tr("Lyrics options"))
             }
         }
@@ -582,7 +588,7 @@ private fun audioInfo(context: Context, song: Song): String? {
         val codec = when (val mime = format.getString(MediaFormat.KEY_MIME).orEmpty().removePrefix("audio/")) {
             "mpeg" -> "MP3"
             "mp4a-latm" -> "AAC"
-            "raw" -> "PCM"
+            "raw" -> song.path?.substringAfterLast('.', "")?.uppercase(java.util.Locale.ROOT)?.ifEmpty { null } ?: "PCM"
             else -> mime.uppercase(java.util.Locale.ROOT)
         }
         listOfNotNull(rate, if (bps > 0) "${bps / 1000} kbps" else null, codec).joinToString(" • ")
@@ -609,11 +615,13 @@ private fun SeekSection(song: Song?) {
             progress = if (duration > 0) position.toFloat() / duration else 0f,
             isPlaying = playing,
             onSeek = { f -> controller.seekTo((f * duration).toLong()) },
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(position), style = MaterialTheme.typography.labelMedium)
             info?.let {
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                     Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
@@ -656,7 +664,7 @@ private fun LyricsBlock(
                 text = (ui as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -672,6 +680,7 @@ private fun LyricsBlock(
                     showTranslation = showTranslation,
                     showRomanization = showRomanization,
                     blurInactive = blurLyrics,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     align = align,
                     textScale = textScale * lyricsSize / 100f,
                 )

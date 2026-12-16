@@ -30,6 +30,7 @@ import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.sqrt
 
 /** Picks one seed color per cover; the result (including "no usable color") is cached per song. */
 object AlbumSeeds {
@@ -44,9 +45,11 @@ object AlbumSeeds {
                 if (bmp == null) return@runCatching null
                 val p = Palette.from(bmp).maximumColorCount(20).generate()
                 val total = p.swatches.sumOf { it.population }.coerceAtLeast(1)
-                val vibrant = p.vibrantSwatch ?: p.lightVibrantSwatch ?: p.darkVibrantSwatch
-                val pick = if (vibrant != null && vibrant.population * 100 >= total * 6) vibrant else (p.dominantSwatch ?: vibrant)
-                pick?.rgb?.let { it or (0xFF shl 24) }
+                // Favour colorful areas over big dull ones; near-black and near-white say little about the cover.
+                val colorful = p.swatches
+                    .filter { it.hsl[1] >= 0.2f && it.hsl[2] in 0.2f..0.85f && it.population * 100 >= total * 2 }
+                    .maxByOrNull { it.hsl[1] * sqrt(it.population.toFloat() / total) }
+                (colorful ?: p.dominantSwatch)?.rgb?.let { it or (0xFF shl 24) }
             }.getOrNull()
         }
         cache.put(song.id, rgb ?: NONE)
@@ -76,7 +79,7 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
             dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
-                style = PaletteStyle.TonalSpot,
+                style = PaletteStyle.Vibrant,
                 specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
         } ?: base
