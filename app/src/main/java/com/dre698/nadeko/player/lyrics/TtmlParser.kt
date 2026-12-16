@@ -12,7 +12,7 @@ import java.io.StringReader
  */
 object TtmlParser {
 
-    private class Para(val key: String?, val line: LyricLine, val translation: String?, val roman: String?)
+    private class Para(val key: String?, val agent: String?, val line: LyricLine, val translation: String?, val roman: String?)
 
     fun parse(xml: String?, provider: String): Lyrics? {
         if (xml.isNullOrBlank()) return null
@@ -49,7 +49,7 @@ object TtmlParser {
             val lines = paras.map { p ->
                 val tr = p.translation ?: p.key?.let { translations[it] }
                 val ro = p.roman ?: p.key?.let { transliterations[it] }
-                if (tr == null && ro == null) p.line else p.line.copy(translation = tr, romanization = ro)
+                p.line.copy(translation = tr, romanization = ro, agent = p.agent)
             }
             if (lines.isEmpty()) null else Lyrics.fromTimed(lines, provider)
         } catch (e: Exception) {
@@ -96,6 +96,7 @@ object TtmlParser {
             return null
         }
         val key = p.getAttributeValue(null, "key")
+        val agent = p.getAttributeValue(null, "agent")
         val paragraphBegin = p.getAttributeValue(null, "begin")
         val builder = LineBuilder()
         val translation = StringBuilder()
@@ -143,6 +144,7 @@ object TtmlParser {
         if (line.text.isEmpty()) return null
         return Para(
             key = key,
+            agent = agent,
             line = line,
             translation = collapse(translation.toString()).ifEmpty { null },
             roman = collapse(roman.toString()).ifEmpty { null },

@@ -65,6 +65,15 @@ import com.dre698.nadeko.player.i18n.tr
 
 private enum class LineRole { Past, Active, Future }
 
+/** Flips Start/End (and Left/Right) for a duet line sung by the secondary voice. Center is left alone. */
+private fun TextAlign.opposite(): TextAlign = when (this) {
+    TextAlign.Start -> TextAlign.End
+    TextAlign.End -> TextAlign.Start
+    TextAlign.Left -> TextAlign.Right
+    TextAlign.Right -> TextAlign.Left
+    else -> this
+}
+
 private val ScrollEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
@@ -127,6 +136,8 @@ private fun SyncedLyrics(
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
+    // The first voice heard anchors the base `align`; any other voice gets the opposite side (duets).
+    val primaryAgent = remember(lyrics) { lyrics.lines.firstOrNull { it.agent != null }?.agent }
     val frame = remember(lyrics) { mutableLongStateOf(positionMs()) }
     var active by remember(lyrics) { mutableStateOf(lyrics.activeAt(positionMs())) }
     var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
@@ -197,6 +208,7 @@ private fun SyncedLyrics(
                     showRomanization = showRomanization,
                     blurInactive = blurInactive,
                     align = align,
+                    primaryAgent = primaryAgent,
                     textScale = textScale,
                     onClick = { if (line.time >= 0 && !line.isInterlude) onSeek(line.time) },
                 )
@@ -219,15 +231,22 @@ private fun LyricLineItem(
     showRomanization: Boolean,
     blurInactive: Boolean,
     align: TextAlign,
+    primaryAgent: String?,
     textScale: Float,
     onClick: () -> Unit,
 ) {
     val active = role == LineRole.Active
+    // A duet's secondary voice is pushed to the opposite side; everything else keeps the base align.
+    val effectiveAlign = if (primaryAgent != null && line.agent != null && line.agent != primaryAgent) {
+        align.opposite()
+    } else {
+        align
+    }
     if (line.isInterlude) {
-        InterludeDots(line.time, nextTime, active, frame, color, align)
+        InterludeDots(line.time, nextTime, active, frame, color, effectiveAlign)
         return
     }
-    val originX = when (align) {
+    val originX = when (effectiveAlign) {
         TextAlign.Center -> 0.5f
         TextAlign.End, TextAlign.Right -> 1f
         else -> 0f
@@ -280,7 +299,7 @@ private fun LyricLineItem(
                 fontSize = 28.sp * textScale,
                 lineHeight = 34.sp * textScale,
                 fontWeight = FontWeight.Bold,
-                textAlign = align,
+                textAlign = effectiveAlign,
                 onTextLayout = { layout = it },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -301,7 +320,7 @@ private fun LyricLineItem(
                     color = color.copy(alpha = color.alpha * 0.85f),
                     fontSize = 20.sp * textScale,
                     lineHeight = 26.sp * textScale,
-                    textAlign = align,
+                    textAlign = effectiveAlign,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
@@ -311,7 +330,7 @@ private fun LyricLineItem(
                     color = color.copy(alpha = color.alpha * 0.6f),
                     fontSize = 20.sp * textScale,
                     lineHeight = 26.sp * textScale,
-                    textAlign = align,
+                    textAlign = effectiveAlign,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 )
             }

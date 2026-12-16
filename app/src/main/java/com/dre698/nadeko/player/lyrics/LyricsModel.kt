@@ -13,6 +13,8 @@ data class LyricLine(
     val romanizationGenerated: Boolean = false,
     /** True when [translation] was produced online in the app language (not supplied by the lyrics source). */
     val translationGenerated: Boolean = false,
+    /** Singer/voice id from the lyrics source (e.g. TTML `ttm:agent`, "v1"/"v2"). Null when unknown. */
+    val agent: String? = null,
 ) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L
