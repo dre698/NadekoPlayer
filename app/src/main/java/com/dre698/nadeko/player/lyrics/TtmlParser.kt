@@ -12,7 +12,14 @@ import java.io.StringReader
  */
 object TtmlParser {
 
-    private class Para(val key: String?, val agent: String?, val line: LyricLine, val translation: String?, val roman: String?)
+    private class Para(
+        val key: String?,
+        val agent: String?,
+        val line: LyricLine,
+        val translation: String?,
+        val roman: String?,
+        val background: LyricLine?,
+    )
 
     fun parse(xml: String?, provider: String): Lyrics? {
         if (xml.isNullOrBlank()) return null
@@ -49,7 +56,7 @@ object TtmlParser {
             val lines = paras.map { p ->
                 val tr = p.translation ?: p.key?.let { translations[it] }
                 val ro = p.roman ?: p.key?.let { transliterations[it] }
-                p.line.copy(translation = tr, romanization = ro, agent = p.agent)
+                p.line.copy(translation = tr, romanization = ro, agent = p.agent, background = p.background)
             }
             if (lines.isEmpty()) null else Lyrics.fromTimed(lines, provider)
         } catch (e: Exception) {
@@ -90,6 +97,34 @@ object TtmlParser {
         return sb.toString()
     }
 
+    /** Reads the words nested inside the current (already-open) element into [builder], up to its end tag. */
+    private fun readWordsInto(p: XmlPullParser, builder: LineBuilder) {
+        var depth = 1
+        while (depth > 0) {
+            when (nextEvent(p)) {
+                XmlPullParser.START_TAG -> {
+                    val span = p.name == "span"
+                    val begin = if (span) p.getAttributeValue(null, "begin") else null
+                    val end = if (span) p.getAttributeValue(null, "end") else null
+                    if (begin != null && end != null) {
+                        builder.add(readElementText(p), parseTime(begin), parseTime(end))
+                    } else {
+                        depth++
+                    }
+                }
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.TEXT -> {
+                    val t = p.text
+                    if (t.isBlank()) {
+                        if (t.isNotEmpty()) builder.space()
+                    } else {
+                        builder.appendText(t)
+                    }
+                }
+            }
+        }
+    }
+
     private fun readParagraph(p: XmlPullParser): Para? {
         if (isSkippedRole(p.getAttributeValue(null, "role"))) {
             skipElement(p)
@@ -99,6 +134,7 @@ object TtmlParser {
         val agent = p.getAttributeValue(null, "agent")
         val paragraphBegin = p.getAttributeValue(null, "begin")
         val builder = LineBuilder()
+        val bgBuilder = LineBuilder()
         val translation = StringBuilder()
         val roman = StringBuilder()
         var depth = 1
@@ -113,6 +149,11 @@ object TtmlParser {
                     }
                     if (role == "x-roman") {
                         roman.append(' ').append(readElementText(p))
+                        continue
+                    }
+                    if (role == "x-bg") {
+                        bgBuilder.space()
+                        readWordsInto(p, bgBuilder)
                         continue
                     }
                     if (isSkippedRole(role)) {
@@ -142,12 +183,14 @@ object TtmlParser {
         if (time < 0) return null
         val line = builder.build(time)
         if (line.text.isEmpty()) return null
+        val bg = if (bgBuilder.hasWords()) bgBuilder.build(maxOf(bgBuilder.firstStart(), 0L)).takeIf { it.text.isNotEmpty() } else null
         return Para(
             key = key,
             agent = agent,
             line = line,
             translation = collapse(translation.toString()).ifEmpty { null },
             roman = collapse(roman.toString()).ifEmpty { null },
+            background = bg,
         )
     }
 

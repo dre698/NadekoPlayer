@@ -314,6 +314,40 @@ private fun LyricLineItem(
                         } else Modifier
                     ),
             )
+            val bg = line.background
+            if (bg != null && bg.text.isNotBlank()) {
+                val bgOverlay = active && bg.words != null
+                var bgLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                Text(
+                    text = bg.text,
+                    color = if (bgOverlay) Color.Transparent else color.copy(alpha = color.alpha * 0.7f),
+                    fontSize = 20.sp * textScale,
+                    lineHeight = 26.sp * textScale,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = effectiveAlign,
+                    onTextLayout = { bgLayout = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .then(
+                            if (bgOverlay) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    bgLayout?.let {
+                                        drawWordFill(
+                                            it,
+                                            bg.words.orEmpty(),
+                                            frame.longValue,
+                                            color.copy(alpha = color.alpha * 0.7f),
+                                            color.copy(alpha = 0.3f),
+                                            featherPx,
+                                        )
+                                    }
+                                }
+                            } else Modifier
+                        ),
+                )
+            }
             if (showRomanization && !line.romanization.isNullOrBlank()) {
                 Text(
                     text = line.romanization,
