@@ -119,6 +119,8 @@ import com.dre698.nadeko.player.lyrics.LyricsUi
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.ui.components.LyricsOptionsSheet
+import com.dre698.nadeko.player.ui.theme.AlbumTheme
+import com.materialkolor.dynamiccolor.ColorSpec
 import com.dre698.nadeko.player.ui.components.LocalLyricsThrottle
 import com.dre698.nadeko.player.ui.components.LyricsPane
 import com.dre698.nadeko.player.ui.components.MorphIconButton
@@ -503,7 +505,9 @@ fun FullPlayer(
         }
     }
 
-    if (showQueue) QueueSheet(onDismiss = { onShowQueueChange(false) })
+    if (showQueue) {
+        AlbumTheme(song, ColorSpec.SpecVersion.SPEC_2025) { QueueSheet(onDismiss = { onShowQueueChange(false) }) }
+    }
     if (showArtists) {
         ArtistPickerSheet(
             artists = song?.artists.orEmpty(),
@@ -513,14 +517,16 @@ fun FullPlayer(
     }
     val current = song
     if (showLyricsMenu && current != null) {
-        LyricsOptionsSheet(
-            song = current,
-            lyrics = (lyricsUi as? LyricsUi.Ready)?.lyrics,
-            immersiveTempDisabled = immersiveOff,
-            onImmersiveTempDisabled = { immersiveOff = it },
-            onChooseFile = { picker.launch(arrayOf("*/*")) },
-            onDismiss = { showLyricsMenu = false },
-        )
+        AlbumTheme(current, ColorSpec.SpecVersion.SPEC_2025) {
+            LyricsOptionsSheet(
+                song = current,
+                lyrics = (lyricsUi as? LyricsUi.Ready)?.lyrics,
+                immersiveTempDisabled = immersiveOff,
+                onImmersiveTempDisabled = { immersiveOff = it },
+                onChooseFile = { picker.launch(arrayOf("*/*")) },
+                onDismiss = { showLyricsMenu = false },
+            )
+        }
     }
 }
 
@@ -831,7 +837,6 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.statusBarsPadding(),
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
@@ -899,7 +904,7 @@ private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 1.dp)
             .clip(shape)
-            .background(if (current) scheme.secondaryContainer else scheme.surfaceContainer)
+            .background(if (current) scheme.secondaryContainer else scheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = if (onRemove != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,

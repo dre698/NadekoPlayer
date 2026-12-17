@@ -38,6 +38,9 @@ object AlbumSeeds {
     private val cache = LruCache<Long, Int>(128)
     private const val NONE = 0
 
+    /** The already computed seed, so a sheet opens in its final colors. */
+    fun peek(song: Song): Color? = cache.get(song.id)?.takeIf { it != NONE }?.let { Color(it) }
+
     suspend fun seed(context: Context, song: Song): Color? {
         cache.get(song.id)?.let { return if (it == NONE) null else Color(it) }
         val bmp = ArtCache.load(context, song, 192)
@@ -75,7 +78,12 @@ internal fun paletteStyleOf(key: String): PaletteStyle = when (key) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
+fun AlbumTheme(
+    song: Song?,
+    // PixelPlayer's cover colors follow the 2021 spec.
+    spec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2021,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val settings = context.nadeko.settings
     val enabled by settings.albumTheme.flow.collectAsStateWithLifecycle()
@@ -83,18 +91,17 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val base = MaterialTheme.colorScheme
 
-    var seed by remember { mutableStateOf<Color?>(null) }
+    var seed by remember { mutableStateOf(if (enabled && song != null) AlbumSeeds.peek(song) else null) }
     LaunchedEffect(song?.id, enabled) {
         seed = if (enabled && song != null) AlbumSeeds.seed(context, song) else null
     }
-    val target = remember(seed, dark, base, paletteKey) {
+    val target = remember(seed, dark, base, paletteKey, spec) {
         seed?.let {
             val scheme = dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
                 style = paletteStyleOf(paletteKey),
-                // PixelPlayer's cover colors follow the 2021 spec.
-                specVersion = ColorSpec.SpecVersion.SPEC_2021,
+                specVersion = spec,
             )
             if (isGraySeed(it.toArgb())) scheme.toGrayscale() else scheme
         } ?: base
