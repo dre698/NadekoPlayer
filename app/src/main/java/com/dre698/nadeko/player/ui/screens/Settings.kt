@@ -61,12 +61,17 @@ import com.dre698.nadeko.player.i18n.tr
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpenExcludedFolders: () -> Unit) {
+fun SettingsScreen(
+    bottomPadding: Dp,
+    onOpenArtistSeparators: () -> Unit,
+    onOpenExcludedFolders: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val app = context.nadeko
     val settings = app.settings
 
-    CollapsingPage(tr("Settings")) {
+    CollapsingPage(tr("Settings"), onBack) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Section(tr("Language")) {
             val language by settings.language.flow.collectAsStateWithLifecycle()

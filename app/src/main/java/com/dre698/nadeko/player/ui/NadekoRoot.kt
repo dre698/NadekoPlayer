@@ -58,6 +58,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -99,6 +100,8 @@ import com.dre698.nadeko.player.ui.screens.AlbumsTab
 import com.dre698.nadeko.player.ui.screens.ArtistsTab
 import com.dre698.nadeko.player.ui.screens.DetailScreen
 import com.dre698.nadeko.player.ui.screens.FullPlayer
+import com.dre698.nadeko.player.ui.screens.HomeTab
+import com.dre698.nadeko.player.ui.screens.LibraryScreen
 import com.dre698.nadeko.player.ui.screens.LibraryActions
 import com.dre698.nadeko.player.ui.screens.MiniPlayer
 import com.dre698.nadeko.player.ui.screens.PlaylistsTab
@@ -111,18 +114,16 @@ private sealed interface Detail {
     data class OfAlbum(val id: Long) : Detail
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
+    data object Settings : Detail
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
     data class OfYt(val id: String, val title: String) : Detail
 }
 
 private val destinations = listOf(
-    NavDestination("Songs", Icons.Rounded.LibraryMusic),
-    NavDestination("Albums", Icons.Rounded.Album),
-    NavDestination("Artists", Icons.Rounded.Person),
-    NavDestination("Playlists", Icons.AutoMirrored.Rounded.PlaylistPlay),
+    NavDestination("Home", Icons.Rounded.Home),
     NavDestination("YouTube", Icons.Rounded.PlayCircle),
-    NavDestination("Settings", Icons.Rounded.Settings),
+    NavDestination("Library", Icons.Rounded.LibraryMusic),
 )
 
 private val audioPermission: String
@@ -196,6 +197,8 @@ private fun MainContent() {
     val playing by app.controller.isPlaying.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // The list shown inside Library: songs, albums, artists or playlists.
+    var libTab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -342,8 +345,14 @@ private fun MainContent() {
                     )
                 }
                 d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }
-                d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = null }
-                d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = null }
+                d is Detail.Settings -> SettingsScreen(
+                    bottomPadding,
+                    onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
+                    onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
+                    onBack = { detail = null },
+                )
+                d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = Detail.Settings }
+                d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }
@@ -354,35 +363,50 @@ private fun MainContent() {
                         onRemove = { s -> p?.let { app.playlists.removeSong(it.id, s.id) } },
                     )
                 }
-                shownTab == 0 -> SongsTab(
-                    sortedSongs, current?.id, playing, actions, bottomPadding,
-                    sort = songSort,
-                    onSort = { app.settings.songSort.set(it.encode()) },
-                )
-                shownTab == 1 -> AlbumsTab(
-                    sortedAlbums, bottomPadding,
-                    sort = albumSort,
-                    onSort = { app.settings.albumSort.set(it.encode()) },
-                ) { detail = Detail.OfAlbum(it.id) }
-                shownTab == 2 -> ArtistsTab(
-                    sortedArtists, bottomPadding,
-                    sort = artistSort,
-                    onSort = { app.settings.artistSort.set(it.encode()) },
-                ) { detail = Detail.OfArtist(it.name) }
-                shownTab == 3 -> PlaylistsTab(
-                    playlists = sortedPlaylists,
-                    sort = playlistSort,
-                    onSort = { app.settings.playlistSort.set(it.encode()) },
-                    bottomPadding = bottomPadding,
-                    onOpen = { detail = Detail.OfPlaylist(it.id) },
-                    onCreate = { app.playlists.create(it) },
-                    onDelete = { app.playlists.delete(it.id) },
-                )
-                shownTab == 4 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
-                else -> SettingsScreen(
-                    bottomPadding,
-                    onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
-                    onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
+                shownTab == 0 -> HomeTab(songs, current?.id, playing, actions, bottomPadding) { detail = Detail.Settings }
+                shownTab == 1 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
+                else -> LibraryScreen(
+                    initialTab = libTab,
+                    onTabChange = { libTab = it },
+                    onOpenSettings = { detail = Detail.Settings },
+                    pages = listOf<@Composable () -> Unit>(
+                        {
+                            SongsTab(
+                                sortedSongs, current?.id, playing, actions, bottomPadding,
+                                sort = songSort,
+                                onSort = { app.settings.songSort.set(it.encode()) },
+                                compact = true,
+                            )
+                        },
+                        {
+                            AlbumsTab(
+                                sortedAlbums, bottomPadding,
+                                sort = albumSort,
+                                onSort = { app.settings.albumSort.set(it.encode()) },
+                                compact = true,
+                            ) { detail = Detail.OfAlbum(it.id) }
+                        },
+                        {
+                            ArtistsTab(
+                                sortedArtists, bottomPadding,
+                                sort = artistSort,
+                                onSort = { app.settings.artistSort.set(it.encode()) },
+                                compact = true,
+                            ) { detail = Detail.OfArtist(it.name) }
+                        },
+                        {
+                            PlaylistsTab(
+                                playlists = sortedPlaylists,
+                                sort = playlistSort,
+                                onSort = { app.settings.playlistSort.set(it.encode()) },
+                                bottomPadding = bottomPadding,
+                                onOpen = { detail = Detail.OfPlaylist(it.id) },
+                                onCreate = { app.playlists.create(it) },
+                                onDelete = { app.playlists.delete(it.id) },
+                                compact = true,
+                            )
+                        },
+                    ),
                 )
             }
         }
@@ -414,7 +438,7 @@ private fun MainContent() {
 
         FloatingNavBar(
             destinations = destinations,
-            selectedIndex = tab,
+            selectedIndex = tab.coerceIn(0, destinations.lastIndex),
             onSelect = {
                 tab = it
                 detail = null
@@ -435,6 +459,7 @@ private fun MainContent() {
                     onOpenArtist = { name ->
                         setExpanded(false)
                         tab = 2
+                        libTab = 2
                         detail = Detail.OfArtist(name)
                     },
                     modifier = Modifier
@@ -458,7 +483,10 @@ private fun MainContent() {
     PredictiveBackHandler(enabled = !sheetVisible && detail != null) { progress ->
         try {
             progress.collect { }
-            detail = null
+            detail = when (detail) {
+                Detail.ArtistSeparators, Detail.ExcludedFolders -> Detail.Settings
+                else -> null
+            }
         } catch (e: CancellationException) {
         }
     }

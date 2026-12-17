@@ -143,6 +143,23 @@ fun ScreenHeader(title: String, subtitle: String, trailing: (@Composable () -> U
     }
 }
 
+/** Slim row used by the tabs inside the Library screen, where the screen itself carries the title. */
+@Composable
+private fun CompactHeader(label: String, trailing: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        trailing()
+    }
+}
+
 @Composable
 fun SongRow(
     song: Song,
@@ -247,6 +264,7 @@ fun SongsTab(
     bottomPadding: Dp,
     sort: SortSpec,
     onSort: (SortSpec) -> Unit,
+    compact: Boolean = false,
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -280,6 +298,34 @@ fun SongsTab(
                         focusManager.clearFocus()
                     }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                 }
+            } else if (compact) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = { actions.onPlay(filtered, 0) },
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) { Icon(Icons.Rounded.PlayArrow, tr("Play all")) }
+                    FilledTonalButton(
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = { actions.onShuffle(filtered) },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Shuffle all"), maxLines = 1)
+                    }
+                    SortButton(Sorts.songs, sort, onSort)
+                    FilledTonalIconButton(shapes = IconButtonDefaults.shapes(), onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Search, tr("Search"))
+                    }
+                }
             } else {
                 Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
@@ -297,27 +343,29 @@ fun SongsTab(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(shapes = ButtonDefaults.shapes(),
-                    onClick = { actions.onPlay(filtered, 0) },
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    enabled = filtered.isNotEmpty(),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Play all"), maxLines = 1)
-                }
-                FilledTonalButton(shapes = ButtonDefaults.shapes(),
-                    onClick = { actions.onShuffle(filtered) },
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    enabled = filtered.isNotEmpty(),
-                ) {
-                    Icon(Icons.Rounded.Shuffle, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Shuffle all"), maxLines = 1)
+            if (!compact) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(shapes = ButtonDefaults.shapes(),
+                        onClick = { actions.onPlay(filtered, 0) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Play all"), maxLines = 1)
+                    }
+                    FilledTonalButton(shapes = ButtonDefaults.shapes(),
+                        onClick = { actions.onShuffle(filtered) },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Shuffle all"), maxLines = 1)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            if (!compact) Spacer(Modifier.height(12.dp))
         }
         SongList(
             songs = filtered,
@@ -333,9 +381,10 @@ fun SongsTab(
 }
 
 @Composable
-fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, onOpen: (Album) -> Unit) {
+fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, compact: Boolean = false, onOpen: (Album) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Albums"), "${albums.size} ${tr("albums")}", trailing = { SortButton(Sorts.albums, sort, onSort) })
+        if (compact) CompactHeader("${albums.size} ${tr("albums")}") { SortButton(Sorts.albums, sort, onSort) }
+        else ScreenHeader(tr("Albums"), "${albums.size} ${tr("albums")}", trailing = { SortButton(Sorts.albums, sort, onSort) })
         FastScrollLazyGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
@@ -375,9 +424,10 @@ fun AlbumsTab(albums: List<Album>, bottomPadding: Dp, sort: SortSpec, onSort: (S
 }
 
 @Composable
-fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, onOpen: (Artist) -> Unit) {
+fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, sort: SortSpec, onSort: (SortSpec) -> Unit, compact: Boolean = false, onOpen: (Artist) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Artists"), "${artists.size} ${tr("artists")}", trailing = { SortButton(Sorts.artists, sort, onSort) })
+        if (compact) CompactHeader("${artists.size} ${tr("artists")}") { SortButton(Sorts.artists, sort, onSort) }
+        else ScreenHeader(tr("Artists"), "${artists.size} ${tr("artists")}", trailing = { SortButton(Sorts.artists, sort, onSort) })
         FastScrollLazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomPadding),
@@ -420,10 +470,12 @@ fun PlaylistsTab(
     onDelete: (Playlist) -> Unit,
     sort: SortSpec,
     onSort: (SortSpec) -> Unit,
+    compact: Boolean = false,
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}", trailing = { SortButton(Sorts.playlists, sort, onSort) })
+        if (compact) CompactHeader("${playlists.size} ${tr("playlists")}") { SortButton(Sorts.playlists, sort, onSort) }
+        else ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}", trailing = { SortButton(Sorts.playlists, sort, onSort) })
         FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { creating = true }, modifier = Modifier.padding(horizontal = 12.dp).height(56.dp)) {
             Icon(Icons.Rounded.Add, null)
             Spacer(Modifier.width(8.dp))
