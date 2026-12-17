@@ -2,6 +2,11 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
@@ -882,10 +887,38 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     val upcoming = if (cur >= 0) entries.subList(cur + 1, entries.size) else entries
     val total = entries.sumOf { it.song.durationMs }
 
+    val sheetState = rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
+    val back = remember { Animatable(0f) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.statusBarsPadding(),
+        sheetState = sheetState,
+        // Back is handled below so the sheet can follow the gesture.
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+        modifier = Modifier
+            .statusBarsPadding()
+            .graphicsLayer {
+                val b = back.value
+                val s = 1f - 0.1f * b
+                scaleX = s
+                scaleY = s
+                translationY = b * 24.dp.toPx()
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            },
     ) {
+        // Must sit inside the sheet: it has its own window and back dispatcher.
+        PredictiveBackHandler { events ->
+            try {
+                events.collect { back.snapTo(it.progress) }
+                scope.launch {
+                    sheetState.hide()
+                    onDismiss()
+                }
+            } catch (e: CancellationException) {
+                scope.launch { back.animateTo(0f, tween(200)) }
+            }
+        }
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(
