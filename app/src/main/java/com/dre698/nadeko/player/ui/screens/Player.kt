@@ -325,9 +325,32 @@ fun FullPlayer(
             var topPx by remember { mutableIntStateOf(0) }
             var bottomPx by remember { mutableIntStateOf(0) }
             val s = song
-            Box(Modifier.fillMaxSize().background(scheme.primaryContainer)) {
+            // Sideways swipes skip songs; vertical drags still scroll the lyrics.
+            val skipX = remember { Animatable(0f) }
+            val skipThreshold = with(LocalDensity.current) { 80.dp.toPx() }
+            val skipDrag = rememberDraggableState { d -> scope.launch { skipX.snapTo(skipX.value + d) } }
+            Box(
+                Modifier.fillMaxSize().background(scheme.primaryContainer).draggable(
+                    state = skipDrag,
+                    orientation = Orientation.Horizontal,
+                    onDragStopped = { v ->
+                        val dx = skipX.value
+                        if (dx < -skipThreshold || v < -1800f) controller.next()
+                        else if (dx > skipThreshold || v > 1800f) controller.skipPrevious()
+                        scope.launch { skipX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
+                    },
+                ),
+            ) {
                 if (s != null) {
-                    Box(Modifier.fillMaxSize().edgeFade({ topPx }, { bottomPx }).padding(horizontal = 24.dp)) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                translationX = skipX.value * 0.6f
+                                alpha = 1f - (abs(skipX.value) / 900f).coerceAtMost(0.5f)
+                            }
+                            .edgeFade({ topPx }, { bottomPx })
+                            .padding(horizontal = 24.dp),
+                    ) {
                         LyricsBlock(s, playing, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
                     }
                 }
