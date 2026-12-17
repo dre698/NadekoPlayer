@@ -1,6 +1,7 @@
 package com.dre698.nadeko.player.ui.screens
 
 import androidx.compose.foundation.clickable
+import com.dre698.nadeko.player.ui.components.CollapsingPage
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.alpha
@@ -62,17 +63,13 @@ fun ExcludedFoldersScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val hidden = folders.filter { (path, _) -> excluded.any { isInside(path, it) } }
     val hiddenSongs = hidden.sumOf { it.second }
 
+    CollapsingPage(tr("Excluded folders"), onBack) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {
-            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
-                Spacer(Modifier.width(12.dp))
-                Text(tr("Excluded folders"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp),
                 shape = RoundedCornerShape(28.dp),
@@ -156,5 +153,6 @@ fun ExcludedFoldersScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
 }

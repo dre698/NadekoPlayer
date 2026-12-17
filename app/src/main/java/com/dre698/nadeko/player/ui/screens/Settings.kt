@@ -2,6 +2,11 @@ package com.dre698.nadeko.player.ui.screens
 
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.ui.draw.clip
+import com.dre698.nadeko.player.ui.components.ChoiceGroup
+import com.dre698.nadeko.player.ui.components.CollapsingPage
+import com.dre698.nadeko.player.ui.components.ExpressiveSwitch
+import com.dre698.nadeko.player.ui.components.segment
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,10 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,27 +62,18 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
     val app = context.nadeko
     val settings = app.settings
 
+    CollapsingPage(tr("Settings")) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle(tr("Settings"))
-
         Section(tr("Language")) {
             val language by settings.language.flow.collectAsStateWithLifecycle()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(
                     tr("App language and lyrics translation"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("en" to "English", "id" to "Bahasa Indonesia").forEach { (code, name) ->
-                        FilterChip(
-                            selected = language == code,
-                            onClick = { settings.language.set(code) },
-                            label = { Text(name) },
-                        )
-                    }
-                }
+                ChoiceGroup(listOf("en" to "English", "id" to "Bahasa Indonesia"), language) { settings.language.set(it) }
             }
         }
 
@@ -90,7 +83,7 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
             }
             SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme)
             val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(tr("Color style"), fontWeight = FontWeight.SemiBold)
                 Text(
                     tr("How strongly the cover colors show in the player"),
@@ -98,16 +91,11 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.padding(top = 8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "tonal_spot" to "Tonal Spot",
-                        "vibrant" to "Vibrant",
-                        "expressive" to "Expressive",
-                        "fruit_salad" to "Fruit Salad",
-                    ).forEach { (key, name) ->
-                        FilterChip(selected = paletteKey == key, onClick = { settings.albumPalette.set(key) }, label = { Text(name) })
-                    }
-                }
+                ChoiceGroup(
+                    listOf("tonal_spot" to "Tonal Spot", "vibrant" to "Vibrant", "expressive" to "Expressive", "fruit_salad" to "Fruit Salad"),
+                    paletteKey,
+                    perRow = 2,
+                ) { settings.albumPalette.set(it) }
             }
         }
 
@@ -119,14 +107,10 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
             SwitchRow(tr("Cover carousel"), tr("Show the previous and next covers beside the current one"), settings.coverCarousel)
             SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics)
             val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(tr("Immersive delay"), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(3, 5, 8, 12).forEach { sec ->
-                        FilterChip(selected = timeout == sec, onClick = { settings.immersiveTimeout.set(sec) }, label = { Text("${sec}s") })
-                    }
-                }
+                ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
             }
             SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
         }
@@ -152,19 +136,11 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
                 val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
                 val model by settings.aiModel.flow.collectAsStateWithLifecycle()
                 val key by settings.aiApiKey.flow.collectAsStateWithLifecycle()
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible").forEach { (code, name) ->
-                            FilterChip(
-                                selected = provider == code,
-                                onClick = {
-                                    // A model name of one provider means nothing to the other.
-                                    if (provider != code) settings.aiModel.set("")
-                                    settings.aiProvider.set(code)
-                                },
-                                label = { Text(name) },
-                            )
-                        }
+                Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    ChoiceGroup(listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible"), if (provider == "openai") "openai" else "gemini") { code ->
+                        // A model name of one provider means nothing to the other.
+                        if (provider != code) settings.aiModel.set("")
+                        settings.aiProvider.set(code)
                     }
                     Spacer(Modifier.padding(top = 8.dp))
                     PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
@@ -179,23 +155,17 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
                     if (provider != "openai") {
                         Spacer(Modifier.padding(top = 8.dp))
                         Text(tr("Gemini model"), fontWeight = FontWeight.SemiBold)
-                        listOf(
-                            "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
-                            "gemini-3.8-flash" to "3.8 Flash",
-                            "gemini-4-hydrogen" to "4 Hydrogen",
-                            "gemini-4-neon" to "4 Neon",
-                            "gemini-4-carbon" to "4 Carbon",
-                        ).chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { (id, name) ->
-                                    FilterChip(
-                                        selected = model.ifBlank { "gemini-3.5-flash-lite" } == id,
-                                        onClick = { settings.aiModel.set(id) },
-                                        label = { Text(name) },
-                                    )
-                                }
-                            }
-                        }
+                        ChoiceGroup(
+                            listOf(
+                                "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
+                                "gemini-3.8-flash" to "3.8 Flash",
+                                "gemini-4-hydrogen" to "4 Hydrogen",
+                                "gemini-4-neon" to "4 Neon",
+                                "gemini-4-carbon" to "4 Carbon",
+                            ),
+                            model.ifBlank { "gemini-3.5-flash-lite" },
+                            perRow = 2,
+                        ) { settings.aiModel.set(it) }
                     }
                     Spacer(Modifier.padding(top = 8.dp))
                     PrefTextField(tr("Model (optional)"), settings.aiModel)
@@ -217,7 +187,7 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
         }
 
         Section(tr("About")) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text("Nadeko Player", fontWeight = FontWeight.SemiBold)
                 Text(
                     "${tr("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -227,6 +197,7 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
             }
         }
         Spacer(Modifier.padding(bottom = bottomPadding))
+    }
     }
 }
 
@@ -239,20 +210,18 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
     )
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Column(Modifier.padding(vertical = 4.dp), content = content)
-    }
+    Column(
+        Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(24.dp)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        content = content,
+    )
 }
 
 @Composable
 private fun SwitchRow(title: String, subtitle: String, pref: BoolPref) {
     val checked by pref.flow.collectAsStateWithLifecycle()
     Row(
-        Modifier.fillMaxWidth().clickable { pref.set(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.segment().clickable { pref.set(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -260,13 +229,13 @@ private fun SwitchRow(title: String, subtitle: String, pref: BoolPref) {
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = { pref.set(it) })
+        ExpressiveSwitch(checked) { pref.set(it) }
     }
 }
 
 @Composable
 private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.segment().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
         Text(title, fontWeight = FontWeight.SemiBold)
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -283,14 +252,10 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
     var wordInput by remember { mutableStateOf("") }
     var sample by remember { mutableStateOf("Artist A feat. Artist B; Artist C") }
 
+    CollapsingPage(tr("Artist separators"), onBack) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
-            Text(tr("Artist separators"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-
         Section(tr("Characters")) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(tr("Split wherever one of these appears"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     chars.forEach { d ->
@@ -321,7 +286,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
 
         Section(tr("Words")) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(tr("Split on these words, with spaces around them"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     words.forEach { w ->
@@ -361,7 +326,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
 
         Section(tr("Preview")) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 OutlinedTextField(value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 val parts = remember(sample, chars, words, fromTitle) {
                     ArtistSplit.collect(sample, if (fromTitle) sample else "", chars, words, fromTitle)
@@ -375,6 +340,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.padding(bottom = bottomPadding))
+    }
     }
 }
 
