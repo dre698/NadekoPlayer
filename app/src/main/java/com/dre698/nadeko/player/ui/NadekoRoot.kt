@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
+import com.dre698.nadeko.player.ui.screens.ExcludedFoldersScreen
 import com.dre698.nadeko.player.ui.screens.YtPlaylistScreen
 import com.dre698.nadeko.player.ui.screens.YtTab
 import kotlinx.coroutines.launch
@@ -108,6 +109,7 @@ private sealed interface Detail {
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
     data object ArtistSeparators : Detail
+    data object ExcludedFolders : Detail
     data class OfYt(val id: String, val title: String) : Detail
 }
 
@@ -338,6 +340,7 @@ private fun MainContent() {
                 }
                 d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }
                 d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = null }
+                d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = null }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }
@@ -373,7 +376,11 @@ private fun MainContent() {
                     onDelete = { app.playlists.delete(it.id) },
                 )
                 shownTab == 4 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
-                else -> SettingsScreen(bottomPadding, onOpenArtistSeparators = { detail = Detail.ArtistSeparators })
+                else -> SettingsScreen(
+                    bottomPadding,
+                    onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
+                    onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
+                )
             }
         }
 

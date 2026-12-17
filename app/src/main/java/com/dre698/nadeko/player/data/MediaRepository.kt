@@ -8,10 +8,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
+internal fun folderOf(path: String?): String? = path?.substringBeforeLast('/', "")?.ifEmpty { null }
+
+internal fun isInside(folder: String, parent: String): Boolean = folder == parent || folder.startsWith("$parent/")
+
 class MediaRepository(private val context: Context, private val settings: AppSettings) {
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs
+
+    /** Everything found on the device; [songs] is this without the excluded folders. */
+    private val _scanned = MutableStateFlow<List<Song>>(emptyList())
+    val scanned: StateFlow<List<Song>> = _scanned
 
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded
@@ -26,9 +34,21 @@ class MediaRepository(private val context: Context, private val settings: AppSet
 
     /** Re-applies the artist separators to the songs already loaded. */
     suspend fun resplit(): List<Song> = withContext(Dispatchers.Default) {
-        val out = _songs.value.map { it.copy(artists = artistsOf(it.artist, it.title)) }
-        _songs.value = out
-        out
+        _scanned.value = _scanned.value.map { it.copy(artists = artistsOf(it.artist, it.title)) }
+        publish()
+    }
+
+    /** Re-applies the excluded folders without scanning again. */
+    suspend fun refilter(): List<Song> = withContext(Dispatchers.Default) { publish() }
+
+    private fun publish(): List<Song> {
+        val excluded = settings.excludedFolders.flow.value
+        val visible = _scanned.value.filter { song ->
+            val folder = folderOf(song.path)
+            folder == null || excluded.none { isInside(folder, it) }
+        }
+        _songs.value = visible
+        return visible
     }
 
     suspend fun refresh(): List<Song> = withContext(Dispatchers.IO) {
@@ -76,9 +96,10 @@ class MediaRepository(private val context: Context, private val settings: AppSet
             }
         }
         out.sortBy { it.title.lowercase() }
-        _songs.value = out
+        _scanned.value = out
+        val visible = publish()
         _loaded.value = true
-        out
+        visible
     }
 
     private fun String?.orUnknown(fallback: String): String =

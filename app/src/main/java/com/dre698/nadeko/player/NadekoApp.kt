@@ -62,6 +62,15 @@ class NadekoApp : Application() {
         I18n.lang = settings.language.flow.value
         scope.launch { settings.language.flow.collect { I18n.lang = it } }
 
+        scope.launch {
+            settings.excludedFolders.flow.drop(1).collect {
+                val visible = repo.refilter()
+                val shown = visible.mapTo(HashSet()) { it.id }
+                controller.removeSongs(repo.scanned.value.map { it.id }.filterNot { it in shown }.toSet())
+                controller.setLibrary(visible + yt.remote.all())
+            }
+        }
+
         // Changing the artist separators re-splits the library that is already loaded.
         scope.launch {
             combine(

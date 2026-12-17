@@ -55,7 +55,7 @@ import com.dre698.nadeko.player.i18n.tr
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
+fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpenExcludedFolders: () -> Unit) {
     val context = LocalContext.current
     val app = context.nadeko
     val settings = app.settings
@@ -109,6 +109,10 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
                     }
                 }
             }
+        }
+
+        Section(tr("Library")) {
+            ActionRow(tr("Excluded folders"), tr("Hide songs from chosen folders"), onOpenExcludedFolders)
         }
 
         Section(tr("Player")) {

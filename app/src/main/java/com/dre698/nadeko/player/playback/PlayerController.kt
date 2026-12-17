@@ -117,6 +117,14 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         restoreIfEmpty()
     }
 
+    /** Takes songs that left the library out of the queue, the playing one included. */
+    fun removeSongs(ids: Set<Long>) = withController { c ->
+        val keys = ids.mapTo(HashSet()) { it.toString() }
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (c.getMediaItemAt(i).mediaId in keys) c.removeMediaItem(i)
+        }
+    }
+
     /** Makes extra songs (YouTube Music) known to the queue without replacing the local library. */
     fun addToLibrary(songs: List<Song>) {
         library = library + songs.associateBy { it.id.toString() }
