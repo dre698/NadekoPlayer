@@ -17,11 +17,13 @@ data class LyricLine(
     val agent: String? = null,
     /** Background vocal / ad-lib line (TTML `role="x-bg"`) sung alongside this one, if any. */
     val background: LyricLine? = null,
+    /** End of the line from the source's own `end` (TTML `<p end>`); -1 when unknown. Lets line-only lyrics overlap too. */
+    val lineEnd: Long = -1L,
 ) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L
     /** When every voice of the line is done, ad-libs included; -1 without word timing. */
-    val sungUntil: Long get() = maxOf(end, background?.end ?: -1L)
+    val sungUntil: Long get() = maxOf(end, background?.end ?: -1L, lineEnd)
     val isInterlude: Boolean get() = text.isEmpty()
 }
 

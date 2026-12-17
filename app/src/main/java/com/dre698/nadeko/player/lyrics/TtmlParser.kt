@@ -133,6 +133,7 @@ object TtmlParser {
         val key = p.getAttributeValue(null, "key")
         val agent = p.getAttributeValue(null, "agent")
         val paragraphBegin = p.getAttributeValue(null, "begin")
+        val paragraphEnd = p.getAttributeValue(null, "end")
         val builder = LineBuilder()
         val bgBuilder = LineBuilder()
         val translation = StringBuilder()
@@ -181,8 +182,10 @@ object TtmlParser {
         }
         val time = if (paragraphBegin != null) parseTime(paragraphBegin) else builder.firstStart()
         if (time < 0) return null
-        val line = builder.build(time)
-        if (line.text.isEmpty()) return null
+        val built = builder.build(time)
+        if (built.text.isEmpty()) return null
+        val lineEnd = paragraphEnd?.let { runCatching { parseTime(it) }.getOrNull() } ?: -1L
+        val line = if (built.words == null && lineEnd > time) built.copy(lineEnd = lineEnd) else built
         val bg = if (bgBuilder.hasWords()) {
             bgBuilder.build(maxOf(bgBuilder.firstStart(), 0L)).takeIf { it.text.isNotEmpty() }?.let { raw ->
                 // Ad-libs are shown in parentheses; some providers already include them in the
