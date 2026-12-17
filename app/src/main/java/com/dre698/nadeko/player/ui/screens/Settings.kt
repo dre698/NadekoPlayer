@@ -125,6 +125,7 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
         Section(tr("Lyrics")) {
             SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline)
             SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml)
+            SwitchRow(tr("Avoid censored lyrics"), tr("Prefer sources without masked words like ****. Clear the lyrics cache to refetch."), settings.avoidCensored)
             SwitchRow(tr("Show translation"), tr("Translated to the app language automatically"), settings.showTranslation)
             SwitchRow(tr("Show romanization"), tr("Written in Latin letters for CJK, Cyrillic, Hangul and more"), settings.showRomanization)
             SwitchRow(tr("Online romanization"), tr("Readings for Japanese kanji (uses Google Translate)"), settings.onlineRomanization)

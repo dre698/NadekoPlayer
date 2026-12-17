@@ -93,6 +93,8 @@ object I18n {
         "Look up lyrics automatically when none are saved" to "Cari lirik otomatis jika belum ada yang tersimpan",
         "Prefer word-synced lyrics" to "Utamakan lirik per kata",
         "Try TTML sources first for per-word timing" to "Coba sumber TTML dulu untuk timing per kata",
+        "Avoid censored lyrics" to "Hindari lirik tersensor",
+        "Prefer sources without masked words like ****. Clear the lyrics cache to refetch." to "Utamakan sumber tanpa kata disensor seperti ****. Hapus cache lirik untuk ambil ulang.",
         "Show translation" to "Tampilkan terjemahan",
         "Use Translate lyrics in Lyrics options for the app language" to "Pakai Terjemahkan lirik di Opsi lirik untuk bahasa aplikasi",
         "Translated to the app language automatically" to "Diterjemahkan otomatis ke bahasa aplikasi",

@@ -71,6 +71,9 @@ internal class LyricsSources(context: Context) {
 
     private val tokenFile = File(context.cacheDir, "lyrics_apple_token")
     @Volatile private var appleToken: String? = null
+
+    /** Set from the "Avoid censored lyrics" setting before each lookup. */
+    @Volatile var avoidCensored: Boolean = true
     private val tokenLock = Any()
 
     fun all(includeTtml: Boolean): List<Source> = buildList {
@@ -102,7 +105,12 @@ internal class LyricsSources(context: Context) {
         val songs = searchApple(q.title.replace(PARENTHESES, "") + " " + q.artist) ?: return null
         var best: Found? = null
         var tried = 0
-        for (i in 0 until songs.length()) {
+        // Explicit releases first: the clean edit of a track carries censored lyrics.
+        val order = (0 until songs.length()).sortedBy {
+            val explicit = songs.optJSONObject(it)?.optJSONObject("attributes")?.optString("contentRating") == "explicit"
+            if (avoidCensored && explicit) 0 else 1
+        }
+        for (i in order) {
             if (tried >= 2) break
             val song = songs.optJSONObject(i) ?: continue
             val a = song.optJSONObject("attributes") ?: continue
@@ -110,8 +118,8 @@ internal class LyricsSources(context: Context) {
             tried++
             val body = Http.get("https://lyrics.paxsenix.org/apple-music/lyrics?id=${Http.enc(song.optString("id"))}") ?: continue
             val found = fromPaxsenix(JSONObject(body))
-            if (found != null && (best == null || rank(found.lyrics) > rank(best.lyrics))) best = found
-            if (best?.lyrics?.wordSynced == true) break
+            if (found != null && (best == null || score(found.lyrics, avoidCensored) > score(best.lyrics, avoidCensored))) best = found
+            if (best?.lyrics?.let { it.wordSynced && !(avoidCensored && censored(it)) } == true) break
         }
         return best
     }
@@ -322,6 +330,14 @@ internal class LyricsSources(context: Context) {
         private val JWT = Regex("""eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+""")
         private val PARENTHESES = Regex("""\s*[(\[][^)\]]*[)\]]""")
         private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+
+        private val CENSOR = Regex("""\*{2,}|\p{L}\*""")
+
+        /** True when the source masked words, e.g. "f***" or "****". */
+        fun censored(l: Lyrics): Boolean = l.lines.any { CENSOR.containsMatchIn(it.text) }
+
+        /** Uncensored lyrics beat censored ones; within each group the timing quality decides. */
+        fun score(l: Lyrics, avoidCensored: Boolean): Int = rank(l) + if (avoidCensored && censored(l)) 0 else 10
 
         fun rank(l: Lyrics): Int = when {
             l.wordSynced -> 3

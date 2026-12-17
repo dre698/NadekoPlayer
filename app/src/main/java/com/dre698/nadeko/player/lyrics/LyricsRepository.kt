@@ -331,6 +331,8 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     private suspend fun fetchOnline(song: Song): LyricsUi {
         val q = queryFor(song)
         if (q.title.isEmpty()) return LyricsUi.NotFound
+        val avoidCensored = settings.avoidCensored.flow.value
+        sources.avoidCensored = avoidCensored
         val list = sources.all(settings.preferTtml.flow.value)
         val tasks: List<Deferred<Result<Found?>>> = list.map { s -> ioScope.async { runCatching { s.run(q) } } }
         var failed = false
@@ -353,14 +355,14 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                         android.util.Log.w("Lyrics", "${list[i].name} failed", e)
                         if (list[i].core) failed = true
                     }
-                if (found[i]?.lyrics?.wordSynced == true) break
+                if (found[i]?.lyrics?.let { it.wordSynced && !(avoidCensored && LyricsSources.censored(it)) } == true) break
             }
         } finally {
             tasks.forEach { it.cancel() }
         }
         var best: Found? = null
         for (f in found) {
-            if (f != null && (best == null || LyricsSources.rank(f.lyrics) > LyricsSources.rank(best.lyrics))) best = f
+            if (f != null && (best == null || LyricsSources.score(f.lyrics, avoidCensored) > LyricsSources.score(best.lyrics, avoidCensored))) best = f
         }
         if (best != null) {
             if (best.ext != null && best.raw != null) store(song, best.ext, best.raw)
