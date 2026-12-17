@@ -2,6 +2,15 @@
 
 package com.dre698.nadeko.player.ui
 
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.CompositionLocalProvider
+import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.PredictiveSeekBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -122,6 +131,17 @@ private sealed interface Detail {
     data class OfYt(val id: String, val title: String) : Detail
 }
 
+/** How deep a page sits: tabs, then detail pages, then the pages opened from settings. */
+private val Detail?.depth: Int
+    get() = when (this) {
+        null -> 0
+        Detail.ArtistSeparators, Detail.ExcludedFolders -> 2
+        else -> 1
+    }
+
+private val Detail?.parent: Detail?
+    get() = if (depth == 2) Detail.Settings else null
+
 private val destinations = listOf(
     NavDestination("Home", Icons.Rounded.Home),
     NavDestination("YouTube", Icons.Rounded.PlayCircle),
@@ -203,6 +223,13 @@ private fun MainContent() {
     var libTab by rememberSaveable { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Seekable, so the back gesture can drag a page transition by hand.
+    val pageState = remember { SeekableTransitionState(tab to detail) }
+    var draggingBack by remember { mutableStateOf(false) }
+    LaunchedEffect(tab, detail) {
+        pageState.animateTo(tab to detail)
+        draggingBack = false
+    }
     val scope = rememberCoroutineScope()
     val expansion = remember { Animatable(if (expanded) 1f else 0f) }
     val backAnim = remember { Animatable(0f) }
@@ -316,23 +343,42 @@ private fun MainContent() {
     val bottomPadding = barBlock + if (current != null) 100.dp else 16.dp
 
     Box(Modifier.fillMaxSize().onSizeChanged { containerH = it.height.toFloat().coerceAtLeast(1f) }) {
-        AnimatedContent(
-            targetState = tab to detail,
+        CompositionLocalProvider(LocalBackBlocked provides sheetVisible) {
+        rememberTransition(pageState, label = "menu").AnimatedContent(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
             transitionSpec = {
                 // Tabs slide by their order in the bar; detail pages come in from the right and leave back to it.
-                val forward = if (targetState.first != initialState.first) {
-                    targetState.first > initialState.first
+                val back = if (targetState.first != initialState.first) {
+                    targetState.first < initialState.first
                 } else {
-                    targetState.second != null
+                    targetState.second.depth < initialState.second.depth
                 }
-                val dir = if (forward) 1 else -1
-                // Same spring as the NadekoSU pager: it starts fast and settles without bouncing.
-                val slide = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
-                slideInHorizontally(slide) { it * dir } togetherWith slideOutHorizontally(slide) { -it * dir }
+                val transform = if (back && draggingBack) {
+                    // Linear, so the page stays under the finger: it shrinks away and uncovers the one before.
+                    val drag = tween<IntOffset>(300, easing = LinearEasing)
+                    slideInHorizontally(drag) { -it / 4 } togetherWith
+                        slideOutHorizontally(drag) { it } + scaleOut(tween(300, easing = LinearEasing), targetScale = 0.85f)
+                } else {
+                    val dir = if (back) -1 else 1
+                    // Same spring as the NadekoSU pager: it starts fast and settles without bouncing.
+                    val slide = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                    slideInHorizontally(slide) { it * dir } togetherWith slideOutHorizontally(slide) { -it * dir }
+                }
+                transform.apply { targetContentZIndex = targetState.second.depth.toFloat() }
             },
-            label = "menu",
         ) { (shownTab, d) ->
+            val corner by transition.animateDp({ tween(100) }, label = "corner") {
+                if (it == EnterExitState.PostExit && draggingBack) 32.dp else 0.dp
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        shape = RoundedCornerShape(corner)
+                        clip = corner > 0.dp
+                    }
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
             when {
                 d is Detail.OfAlbum -> {
                     val a = albums.firstOrNull { it.id == d.id }
@@ -415,6 +461,8 @@ private fun MainContent() {
                     ),
                 )
             }
+            }
+        }
         }
 
         // Lists fade out behind the docked bars instead of showing through between them.
@@ -486,16 +534,14 @@ private fun MainContent() {
         }
     }
 
-    PredictiveBackHandler(enabled = !sheetVisible && detail != null) { progress ->
-        try {
-            progress.collect { }
-            detail = when (detail) {
-                Detail.ArtistSeparators, Detail.ExcludedFolders -> Detail.Settings
-                else -> null
-            }
-        } catch (e: CancellationException) {
-        }
-    }
+    PredictiveSeekBack(
+        state = pageState,
+        enabled = !sheetVisible && detail != null,
+        from = tab to detail,
+        to = tab to detail.parent,
+        onDragging = { draggingBack = it },
+        onBack = { detail = detail.parent },
+    )
     PredictiveBackHandler(enabled = sheetVisible) { progress ->
         try {
             progress.collect { backAnim.snapTo(it.progress) }

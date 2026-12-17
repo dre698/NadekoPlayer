@@ -2,13 +2,15 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.predictiveShrink
+import com.dre698.nadeko.player.ui.components.rememberBackProgress
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,8 +109,8 @@ fun YtPlaylistScreen(
 @Composable
 fun YtLoginScreen(onDone: () -> Unit) {
     val yt = LocalContext.current.nadeko.yt
-    BackHandler(onBack = onDone)
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val back = rememberBackProgress(!LocalBackBlocked.current, onDone)
+    Column(Modifier.fillMaxSize().predictiveShrink(back).statusBarsPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(shapes = IconButtonDefaults.shapes(), onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             Text(tr("Sign in"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

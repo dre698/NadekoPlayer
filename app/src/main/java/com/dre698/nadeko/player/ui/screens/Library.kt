@@ -2,6 +2,9 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.predictiveShrink
+import com.dre698.nadeko.player.ui.components.rememberBackProgress
 import com.dre698.nadeko.player.ui.components.segment
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
@@ -275,12 +278,18 @@ fun SongsTab(
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
     }
+    fun closeSearch() {
+        query = ""
+        searching = false
+        focusManager.clearFocus()
+    }
+    val searchBack = rememberBackProgress(searching && !LocalBackBlocked.current) { closeSearch() }
     Column(Modifier.fillMaxSize()) {
         Column {
             if (searching) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).predictiveShrink(searchBack),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedTextField(
@@ -292,11 +301,7 @@ fun SongsTab(
                         singleLine = true,
                         shape = RoundedCornerShape(28.dp),
                     )
-                    IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
-                        query = ""
-                        searching = false
-                        focusManager.clearFocus()
-                    }) { Icon(Icons.Rounded.Close, tr("Close search")) }
+                    IconButton(shapes = IconButtonDefaults.shapes(), onClick = { closeSearch() }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                 }
             } else if (compact) {
                 Row(

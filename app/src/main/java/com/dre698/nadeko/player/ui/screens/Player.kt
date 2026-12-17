@@ -2,6 +2,11 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import com.dre698.nadeko.player.ui.components.PredictiveSeekBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import android.os.SystemClock
@@ -103,7 +108,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.RowScope
-import androidx.activity.compose.BackHandler
 import android.media.MediaFormat
 import android.media.MediaExtractor
 import android.content.Context
@@ -251,7 +255,20 @@ fun FullPlayer(
     var lastTouch by remember { mutableLongStateOf(0L) }
     val lyricsSynced = (lyricsUi as? LyricsUi.Ready)?.lyrics?.synced == true
     var staticLyrics by rememberSaveable { mutableStateOf(false) }
-    BackHandler(showLyrics) { showLyrics = false }
+    val lyricsPage = remember { SeekableTransitionState(showLyrics) }
+    var draggingBack by remember { mutableStateOf(false) }
+    LaunchedEffect(showLyrics) {
+        lyricsPage.animateTo(showLyrics)
+        draggingBack = false
+    }
+    PredictiveSeekBack(
+        state = lyricsPage,
+        enabled = showLyrics,
+        from = true,
+        to = false,
+        onDragging = { draggingBack = it },
+        onBack = { showLyrics = false },
+    )
 
     LaunchedEffect(showLyrics, immersiveEnabled, immersiveOff, lyricsSynced, staticLyrics, touchTick, timeoutSec) {
         if (showLyrics && immersiveEnabled && !immersiveOff && lyricsSynced && !staticLyrics) {
@@ -309,8 +326,7 @@ fun FullPlayer(
             }
     ) {
         CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer, LocalLyricsThrottle provides showLyricsMenu) {
-        AnimatedContent(
-            targetState = showLyrics,
+        rememberTransition(lyricsPage, label = "lyricsSlide").AnimatedContent(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
@@ -318,11 +334,11 @@ fun FullPlayer(
                     (slideInVertically(slide) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished)
                         .apply { targetContentZIndex = 1f }
                 } else {
-                    (EnterTransition.None togetherWith slideOutVertically(slide) { it })
+                    val out = if (draggingBack) tween<IntOffset>(300, easing = LinearEasing) else slide
+                    (EnterTransition.None togetherWith slideOutVertically(out) { it })
                         .apply { targetContentZIndex = -1f }
                 }
             },
-            label = "lyricsSlide",
         ) { lyricsOpen ->
         if (lyricsOpen) {
             // Lyrics fill the screen and fade out as they pass behind the title pill and the controls.

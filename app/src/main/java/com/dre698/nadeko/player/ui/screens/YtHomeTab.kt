@@ -2,12 +2,14 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.predictiveShrink
+import com.dre698.nadeko.player.ui.components.rememberBackProgress
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import com.dre698.nadeko.player.ui.components.ExpressiveMenuItem
 import com.dre698.nadeko.player.ui.components.ExpressiveMenu
 import android.webkit.CookieManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -173,7 +175,7 @@ fun YtTab(
         results = null
         searchError = false
     }
-    BackHandler(enabled = searchOpen) { closeSearch() }
+    val searchBack = rememberBackProgress(searchOpen && !LocalBackBlocked.current) { closeSearch() }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +219,7 @@ fun YtTab(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it; if (it.isEmpty()) results = null },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).predictiveShrink(searchBack),
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
                 placeholder = { Text(tr("Search songs")) },
