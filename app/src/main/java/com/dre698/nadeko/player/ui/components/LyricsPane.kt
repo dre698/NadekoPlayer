@@ -281,10 +281,7 @@ private fun LyricLineItem(
         label = "lineScale",
     )
     val blurRadius by animateDpAsState(
-        targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) {
-            // The very next line stays sharp, since blur alone would make it look dimmer.
-            1.25.dp * (if (role == LineRole.Future) distance - 1 else distance).coerceAtLeast(0)
-        } else 0.dp,
+        targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance else 0.dp,
         animationSpec = tween(300),
         label = "lineBlur",
     )
@@ -330,7 +327,10 @@ private fun LyricLineItem(
                             Modifier.drawWithContent {
                                 drawContent()
                                 layout?.let {
-                                    drawWordFill(it, line.words.orEmpty(), frame.longValue, color, color.copy(alpha = UNSUNG_ALPHA), featherPx)
+                                    // The line is still fading in, so lift the unsung words by the same
+                                    // amount; otherwise both dims stack and the line blinks darker.
+                                    val unsung = (UNSUNG_ALPHA / alpha.coerceAtLeast(UNSUNG_ALPHA)).coerceAtMost(1f)
+                                    drawWordFill(it, line.words.orEmpty(), frame.longValue, color, color.copy(alpha = unsung), featherPx)
                                 }
                             }
                         } else Modifier
