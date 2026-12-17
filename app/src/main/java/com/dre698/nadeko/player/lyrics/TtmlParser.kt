@@ -30,12 +30,18 @@ object TtmlParser {
             val paras = ArrayList<Para>()
             val translations = HashMap<String, String>()
             val transliterations = HashMap<String, String>()
+            val agentTypes = HashMap<String, String>() // `<ttm:agent xml:id="v1" type="person"/>`
             var section = 0 // 1 = translation, 2 = transliteration
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG) {
                     when (parser.name) {
                         "p" -> readParagraph(parser)?.let { paras += it }
+                        "agent" -> {
+                            val id = parser.getAttributeValue(null, "id")
+                            val type = parser.getAttributeValue(null, "type")
+                            if (id != null && type != null) agentTypes[id] = type
+                        }
                         "translation" -> section = 1
                         "transliteration" -> section = 2
                         "text" -> if (section != 0) {
@@ -53,15 +59,32 @@ object TtmlParser {
                 }
                 event = parser.next()
             }
+            val sides = voiceSides(paras.mapNotNull { it.agent }, agentTypes)
             val lines = paras.map { p ->
                 val tr = p.translation ?: p.key?.let { translations[it] }
                 val ro = p.roman ?: p.key?.let { transliterations[it] }
-                p.line.copy(translation = tr, romanization = ro, agent = p.agent, background = p.background)
+                p.line.copy(translation = tr, romanization = ro, agent = p.agent?.let { sides[it] ?: it }, background = p.background)
             }
             if (lines.isEmpty()) null else Lyrics.fromTimed(lines, provider)
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Which side each voice sings from, as Apple Music shows it: "v1" is the base side and "v2" the
+     * opposite one. People alternate in the order they first sing (the first one on the base side, even
+     * when it is not called "v1"), while an agent of type "other" (a group or ad-lib voice) is always on
+     * the opposite side.
+     */
+    private fun voiceSides(order: List<String>, types: Map<String, String>): Map<String, String> {
+        val sides = LinkedHashMap<String, String>()
+        var people = 0
+        for (agent in order) {
+            if (agent in sides) continue
+            sides[agent] = if (types[agent] == "other") "v2" else if (people++ % 2 == 0) "v1" else "v2"
+        }
+        return sides
     }
 
     private fun collapse(s: String) = s.replace(Regex("\\s+"), " ").trim()

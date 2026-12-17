@@ -149,8 +149,12 @@ private fun SyncedLyrics(
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
-    // The first voice heard anchors the base `align`; any other voice gets the opposite side (duets).
-    val primaryAgent = remember(lyrics) { lyrics.lines.firstOrNull { it.agent != null }?.agent }
+    // The main voice anchors the base `align`; any other voice gets the opposite side (duets). That is "v1"
+    // when the lyrics have it (as Apple Music does), so a short intro or ad-lib by another voice does not
+    // flip the whole song; otherwise the first voice heard.
+    val primaryAgent = remember(lyrics) {
+        lyrics.lines.firstOrNull { it.agent == "v1" }?.agent ?: lyrics.lines.firstOrNull { it.agent != null }?.agent
+    }
     val frame = remember(lyrics) { mutableLongStateOf(positionMs()) }
     var active by remember(lyrics) { mutableStateOf(lyrics.activeAt(positionMs())) }
     var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
