@@ -19,13 +19,39 @@ object Romanizer {
 
     fun apply(lines: List<LyricLine>): List<LyricLine> {
         val japaneseSong = isJapanese(lines)
-        return lines.map { line ->
+        return lines.map { raw ->
+            val line = repair(raw, japaneseSong)
             if (line.text.isBlank() || !line.romanization.isNullOrBlank()) {
                 line
             } else {
                 romanize(line.text, japaneseSong)?.let { line.copy(romanization = it, romanizationGenerated = true) } ?: line
             }
         }
+    }
+
+    private val trailingAdLib = Regex("""^(.*?)\s*\(([^()]*)\)\s*$""")
+
+    private fun isLatin(text: String): Boolean = scan(text).let { !it.kana && !it.han && !it.hangul }
+
+    /**
+     * A source's reading of a line with an ad-lib is sometimes only half converted, like
+     * "shitta kanjou wa (shit た 感情 は)". The part before the parentheses is kept; the ad-lib is read again
+     * (reusing the main reading when it just repeats the line), or dropped when it cannot be read offline.
+     * A reading that is unusable as a whole is cleared so it gets generated like any missing one.
+     */
+    private fun repair(line: LyricLine, japaneseSong: Boolean): LyricLine {
+        val roman = line.romanization
+        if (roman.isNullOrBlank() || line.romanizationGenerated || isLatin(roman)) return line
+        val m = trailingAdLib.find(roman)
+        val main = m?.groupValues?.get(1)?.trim().orEmpty()
+        if (m == null || main.isEmpty() || !isLatin(main)) return line.copy(romanization = null)
+        val adLib = line.background?.text?.trim('(', ')', ' ').orEmpty()
+        val reading = when {
+            adLib.isEmpty() -> null
+            adLib.filter { it.isLetterOrDigit() } == line.text.filter { it.isLetterOrDigit() } -> main
+            else -> romanize(adLib, japaneseSong)
+        }?.replaceFirstChar { it.lowercase() }
+        return line.copy(romanization = if (reading == null) main else "$main ($reading)")
     }
 
     fun isJapanese(lines: List<LyricLine>): Boolean = lines.any { scan(it.text).kana }
