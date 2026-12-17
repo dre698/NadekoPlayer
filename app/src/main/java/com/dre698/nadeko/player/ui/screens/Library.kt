@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.segment
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
+import com.dre698.nadeko.player.ui.components.ExpressiveMenuItem
+import com.dre698.nadeko.player.ui.components.ExpressiveMenu
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.Close
@@ -51,8 +58,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -175,13 +180,13 @@ fun SongRow(
             )
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(tr("Play next")) }, onClick = { menu = false; actions.onPlayNext(song) })
-                DropdownMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
-                DropdownMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
+            ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ExpressiveMenuItem(text = { Text(tr("Play next")) }, onClick = { menu = false; actions.onPlayNext(song) })
+                ExpressiveMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
+                ExpressiveMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
                 if (onRemove != null) {
-                    DropdownMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
+                    ExpressiveMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
                 }
             }
         }
@@ -274,7 +279,7 @@ fun SongsTab(
                             singleLine = true,
                             shape = RoundedCornerShape(28.dp),
                         )
-                        IconButton(onClick = {
+                        IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
                             query = ""
                             searching = false
                             focusManager.clearFocus()
@@ -292,13 +297,13 @@ fun SongsTab(
                         }
                         SortButton(Sorts.songs, sort, onSort)
                         Spacer(Modifier.width(8.dp))
-                        FilledTonalIconButton(onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
+                        FilledTonalIconButton(shapes = IconButtonDefaults.shapes(), onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.Search, tr("Search"))
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    Button(shapes = ButtonDefaults.shapes(),
                         onClick = { actions.onPlay(filtered, 0) },
                         modifier = Modifier.weight(1f).height(56.dp),
                         enabled = filtered.isNotEmpty(),
@@ -307,7 +312,7 @@ fun SongsTab(
                         Spacer(Modifier.width(8.dp))
                         Text(tr("Play all"), maxLines = 1)
                     }
-                    FilledTonalButton(
+                    FilledTonalButton(shapes = ButtonDefaults.shapes(),
                         onClick = { actions.onShuffle(filtered) },
                         modifier = Modifier.weight(1f).height(56.dp),
                         enabled = filtered.isNotEmpty(),
@@ -415,7 +420,7 @@ fun PlaylistsTab(
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(tr("Playlists"), "${playlists.size} ${tr("playlists")}", trailing = { SortButton(Sorts.playlists, sort, onSort) })
-        FilledTonalButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 12.dp).height(56.dp)) {
+        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { creating = true }, modifier = Modifier.padding(horizontal = 12.dp).height(56.dp)) {
             Icon(Icons.Rounded.Add, null)
             Spacer(Modifier.width(8.dp))
             Text(tr("New playlist"))
@@ -454,9 +459,9 @@ fun PlaylistsTab(
                         )
                     }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(tr("Delete")) }, onClick = { menu = false; onDelete(p) })
+                        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
+                        ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            ExpressiveMenuItem(text = { Text(tr("Delete")) }, onClick = { menu = false; onDelete(p) })
                         }
                     }
                 }
@@ -481,7 +486,7 @@ fun DetailScreen(
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             if (hero != null) {
                 hero()
                 Spacer(Modifier.width(14.dp))
@@ -492,12 +497,12 @@ fun DetailScreen(
             }
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { actions.onPlay(songs, 0) }, enabled = songs.isNotEmpty()) {
+            Button(shapes = ButtonDefaults.shapes(), onClick = { actions.onPlay(songs, 0) }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.PlayArrow, null)
                 Spacer(Modifier.width(6.dp))
                 Text(tr("Play"))
             }
-            FilledTonalButton(onClick = { actions.onShuffle(songs) }, enabled = songs.isNotEmpty()) {
+            FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { actions.onShuffle(songs) }, enabled = songs.isNotEmpty()) {
                 Icon(Icons.Rounded.Shuffle, null)
                 Spacer(Modifier.width(6.dp))
                 Text(tr("Shuffle"))
@@ -522,10 +527,10 @@ fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(tr("New playlist")) },
         text = {
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
+            OutlinedTextField(shape = RoundedCornerShape(16.dp), value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
         },
-        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+        confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
+        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -550,11 +555,12 @@ fun AddToPlaylistDialog(
                 playlists.forEach { p ->
                     Text(
                         p.name,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(p) }.padding(vertical = 12.dp),
+                        modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPick(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 OutlinedTextField(
+                    shape = RoundedCornerShape(16.dp),
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
@@ -574,7 +580,7 @@ fun AddToPlaylistDialog(
                         else -> ytPlaylists.forEach { p ->
                             Text(
                                 p.title,
-                                modifier = Modifier.fillMaxWidth().clickable { onPickYt(p) }.padding(vertical = 12.dp),
+                                modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPickYt(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -584,7 +590,7 @@ fun AddToPlaylistDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+        confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },
+        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }

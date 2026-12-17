@@ -2,6 +2,10 @@
 
 package com.dre698.nadeko.player.ui.components
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +56,7 @@ fun CollapsingPage(title: String, onBack: (() -> Unit)? = null, content: @Compos
             title = { Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 if (onBack != null) {
-                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
+                    FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 8.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"))
                     }
                 }
@@ -105,4 +109,33 @@ fun <T> ChoiceGroup(options: List<Pair<T, String>>, selected: T, perRow: Int = o
             }
         }
     }
+}
+
+/** A dropdown with rounder corners; pair it with [ExpressiveMenuItem]. */
+@Composable
+fun ExpressiveMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    )
+}
+
+/** A menu row with its own rounded highlight. */
+@Composable
+fun ExpressiveMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    selected: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    val color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    DropdownMenuItem(
+        text = text,
+        onClick = onClick,
+        trailingIcon = trailingIcon,
+        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp).clip(RoundedCornerShape(14.dp)).background(color),
+    )
 }

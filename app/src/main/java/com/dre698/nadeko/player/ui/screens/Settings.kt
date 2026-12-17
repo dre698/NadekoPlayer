@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.IconButtonDefaults
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.ui.draw.clip
@@ -106,11 +110,14 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit, onOpen
         Section(tr("Player")) {
             SwitchRow(tr("Cover carousel"), tr("Show the previous and next covers beside the current one"), settings.coverCarousel)
             SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics)
-            val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
-            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(tr("Immersive delay"), fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.padding(top = 8.dp))
-                ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
+            val immersive by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
+            AnimatedVisibility(immersive) {
+                val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
+                Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text(tr("Immersive delay"), fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.padding(top = 8.dp))
+                    ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
+                }
             }
             SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
         }
@@ -269,13 +276,14 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp),
                         value = charInput,
                         onValueChange = { charInput = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = { Text(tr("e.g. / or &")) },
                     )
-                    IconButton(
+                    IconButton(shapes = IconButtonDefaults.shapes(),
                         onClick = {
                             if (charInput.isNotEmpty() && charInput !in chars) settings.artistDelimiters.set(chars + charInput)
                             charInput = ""
@@ -300,13 +308,14 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp),
                         value = wordInput,
                         onValueChange = { wordInput = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         placeholder = { Text(tr("e.g. x or and")) },
                     )
-                    IconButton(
+                    IconButton(shapes = IconButtonDefaults.shapes(),
                         onClick = {
                             val w = wordInput.trim()
                             if (w.isNotEmpty() && w !in words) settings.artistWordDelimiters.set(words + w)
@@ -327,7 +336,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
         Section(tr("Preview")) {
             Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                OutlinedTextField(value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(shape = RoundedCornerShape(16.dp), value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 val parts = remember(sample, chars, words, fromTitle) {
                     ArtistSplit.collect(sample, if (fromTitle) sample else "", chars, words, fromTitle)
                 }
@@ -348,6 +357,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 private fun PrefTextField(label: String, pref: StringPref, secret: Boolean = false) {
     val value by pref.flow.collectAsStateWithLifecycle()
     OutlinedTextField(
+        shape = RoundedCornerShape(16.dp),
         value = value,
         onValueChange = { pref.set(it) },
         label = { Text(label) },

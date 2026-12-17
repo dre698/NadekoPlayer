@@ -1,5 +1,11 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
+import com.dre698.nadeko.player.ui.components.ExpressiveMenuItem
+import com.dre698.nadeko.player.ui.components.ExpressiveMenu
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -29,8 +35,6 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -180,17 +184,17 @@ fun YtTab(
                 else -> "Good evening"
             }
             ScreenTitle(tr(greeting), Modifier.weight(1f))
-            IconButton(onClick = { if (searchOpen) closeSearch() else searchOpen = true }) {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { if (searchOpen) closeSearch() else searchOpen = true }) {
                 Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, tr("Search"))
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.AccountCircle, tr("Account")) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = { menu = true }) { Icon(Icons.Rounded.AccountCircle, tr("Account")) }
+                ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    ExpressiveMenuItem(
                         text = { Text(tr("Refresh")) },
                         onClick = { menu = false; yt.clearHome(); reload++ },
                     )
-                    DropdownMenuItem(
+                    ExpressiveMenuItem(
                         text = { Text(tr(if (loggedIn) "Sign out" else "Sign in with Google")) },
                         onClick = {
                             menu = false
@@ -286,7 +290,7 @@ fun YtTab(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(tr("Couldn't load recommendations.") + "\n$feedError")
                                 Spacer(Modifier.size(12.dp))
-                                FilledTonalButton(onClick = { reload++ }) { Text(tr("Retry")) }
+                                FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { reload++ }) { Text(tr("Retry")) }
                             }
                         }
                     }
@@ -335,7 +339,7 @@ fun YtTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.size(8.dp))
-                        Button(onClick = { showLogin = true }) { Text(tr("Sign in with Google")) }
+                        Button(shapes = ButtonDefaults.shapes(), onClick = { showLogin = true }) { Text(tr("Sign in with Google")) }
                     }
                 }
             }

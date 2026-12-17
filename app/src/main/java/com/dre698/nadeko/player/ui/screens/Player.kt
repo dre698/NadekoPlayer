@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -202,7 +206,7 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
                     restCorner = if (playing) 14.dp else 24.dp,
                 ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
                 Spacer(Modifier.width(6.dp))
-                IconButton(onClick = controller::next) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = controller::next) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
             }
             LinearWavyProgressIndicator(
                 progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
@@ -798,9 +802,9 @@ private fun LyricsBlock(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(onClick = { app.lyrics.refetch(song) }) { Text(tr("Search again")) }
+                    FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { app.lyrics.refetch(song) }) { Text(tr("Search again")) }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onChooseFile) { Text(tr("Choose file")) }
+                    OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = onChooseFile) { Text(tr("Choose file")) }
                 }
             }
         }
@@ -957,7 +961,7 @@ private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick
             )
         }
         if (onRemove != null) {
-            IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, tr("Remove from queue")) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onRemove) { Icon(Icons.Rounded.Close, tr("Remove from queue")) }
         }
     }
 }

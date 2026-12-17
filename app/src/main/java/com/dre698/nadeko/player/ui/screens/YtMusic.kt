@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -81,7 +85,7 @@ fun YtPlaylistScreen(
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
                 Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Centered {
@@ -91,7 +95,7 @@ fun YtPlaylistScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(tr("Couldn't load this playlist.") + "\n${r.exceptionOrNull()?.message.orEmpty()}")
                         Spacer(Modifier.size(12.dp))
-                        FilledTonalButton(onClick = { reload++ }) { Text(tr("Retry")) }
+                        FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { reload++ }) { Text(tr("Retry")) }
                     }
                 }
             }
@@ -106,7 +110,7 @@ fun YtLoginScreen(onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onDone) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             Text(tr("Sign in"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         AndroidView(

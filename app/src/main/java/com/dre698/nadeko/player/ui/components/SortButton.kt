@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.nadeko.player.ui.components
 
+import androidx.compose.material3.IconButtonDefaults
+import com.dre698.nadeko.player.ui.components.ExpressiveMenuItem
+import com.dre698.nadeko.player.ui.components.ExpressiveMenu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -7,8 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +33,10 @@ import com.dre698.nadeko.player.i18n.tr
 fun SortButton(options: List<SortOption>, spec: SortSpec, onChange: (SortSpec) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilledTonalIconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+        FilledTonalIconButton(shapes = IconButtonDefaults.shapes(), onClick = { open = true }, modifier = Modifier.size(48.dp)) {
             Icon(Icons.AutoMirrored.Rounded.Sort, tr("Sort"))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ExpressiveMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
                 tr("Sort by"),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -42,7 +45,8 @@ fun SortButton(options: List<SortOption>, spec: SortSpec, onChange: (SortSpec) -
             )
             options.forEach { o ->
                 val selected = o.key == spec.key
-                DropdownMenuItem(
+                ExpressiveMenuItem(
+                    selected = selected,
                     text = { Text(tr(o.label), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
                     trailingIcon = {
                         if (selected) Icon(if (spec.ascending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward, null)
