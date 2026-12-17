@@ -150,6 +150,7 @@ import com.dre698.nadeko.player.lyrics.LyricsUi
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.ui.components.LyricsOptionsSheet
+import com.dre698.nadeko.player.ui.components.PredictiveBottomSheet
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.dre698.nadeko.player.ui.components.LocalLyricsThrottle
@@ -847,8 +848,8 @@ private fun LyricsBlock(
 @Composable
 private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.statusBarsPadding()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    PredictiveBottomSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr("Go to artist"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
             artists.forEachIndexed { i, name ->
                 val shape = RoundedCornerShape(
@@ -894,107 +895,7 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     val upcoming = if (cur >= 0) entries.subList(cur + 1, entries.size) else entries
     val total = entries.sumOf { it.song.durationMs }
 
-    // Not a ModalBottomSheet: that lives in its own window. An overlay in this window can follow
-    // the back gesture, the same way PixelPlayer builds its queue.
-    val scope = rememberCoroutineScope()
-    val hidden = remember { Animatable(1f) }
-    val back = remember { Animatable(0f) }
-    var dragPx by remember { mutableFloatStateOf(0f) }
-    var height by remember { mutableFloatStateOf(1f) }
-    val dismiss by rememberUpdatedState(onDismiss)
-
-    fun close() {
-        scope.launch {
-            hidden.animateTo(1f, tween(250))
-            dismiss()
-        }
-    }
-
-    suspend fun settle(velocity: Float) {
-        if (dragPx > height * 0.25f || (dragPx > 0f && velocity > 1200f)) {
-            hidden.snapTo((dragPx / height).coerceIn(0f, 1f))
-            dragPx = 0f
-            close()
-        } else {
-            animate(dragPx, 0f, animationSpec = tween(200)) { v, _ -> dragPx = v }
-        }
-    }
-
-    // Pulling down on a list that is already at the top drags the sheet instead.
-    val nested = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y >= 0f || dragPx <= 0f) return Offset.Zero
-                val used = maxOf(available.y, -dragPx)
-                dragPx += used
-                return Offset(0f, used)
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-                dragPx += available.y
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (dragPx <= 0f) return Velocity.Zero
-                settle(available.y)
-                return available
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { hidden.animateTo(0f, tween(300)) }
-
-    PredictiveBackHandler { events ->
-        try {
-            events.collect { back.snapTo(it.progress) }
-            close()
-        } catch (e: CancellationException) {
-            scope.launch { back.animateTo(0f, tween(200)) }
-        }
-    }
-
-    // Scrim; tapping it closes the queue.
-    Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val open = (1f - hidden.value - dragPx / height).coerceIn(0f, 1f) * (1f - back.value)
-                drawRect(Color.Black, alpha = 0.4f * open)
-            }
-            .pointerInput(Unit) { detectTapGestures { close() } },
-    )
-
-    Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(top = 8.dp)
-            .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
-            .graphicsLayer {
-                val b = back.value
-                val scale = 1f - 0.1f * b
-                scaleX = scale
-                scaleY = scale
-                translationY = hidden.value * size.height + dragPx + b * 80.dp.toPx()
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            }
-            .nestedScroll(nested),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-      Column {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .draggable(
-                    rememberDraggableState { dragPx = (dragPx + it).coerceAtLeast(0f) },
-                    Orientation.Vertical,
-                    onDragStopped = { settle(it) },
-                ),
-            contentAlignment = Alignment.Center,
-        ) { BottomSheetDefaults.DragHandle() }
+    PredictiveBottomSheet(onDismiss = onDismiss, fillHeight = true) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(
@@ -1036,7 +937,6 @@ private fun QueueSheet(onDismiss: () -> Unit) {
                 }
             }
         }
-      }
     }
 }
 

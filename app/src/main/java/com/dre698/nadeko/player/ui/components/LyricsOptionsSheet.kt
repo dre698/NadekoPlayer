@@ -98,12 +98,7 @@ fun LyricsOptionsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        // Stop the fully expanded sheet right below the status bar.
-        modifier = Modifier.statusBarsPadding(),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    PredictiveBottomSheet(onDismiss = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()

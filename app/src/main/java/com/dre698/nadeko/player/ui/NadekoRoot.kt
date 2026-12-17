@@ -543,6 +543,33 @@ private fun MainContent() {
                 )
             }
         }
+        addTarget?.let { song ->
+            val ctx = LocalContext.current
+            val loggedIn by app.yt.auth.loggedIn.collectAsStateWithLifecycle()
+            val videoId = song.videoId
+            val showYt = videoId != null && loggedIn
+            val ytLists by produceState<List<YtPlaylist>?>(null, song.id, showYt) {
+                value = if (showYt) {
+                    runCatching { app.yt.playlists().filter { it.id != "LM" } }.getOrDefault(emptyList())
+                } else null
+            }
+            AddToPlaylistDialog(
+                playlists = playlists,
+                onDismiss = { addTarget = null },
+                onPick = { p: Playlist -> app.playlists.addSong(p.id, song.id); addTarget = null },
+                onCreate = { name -> app.playlists.addSong(app.playlists.create(name).id, song.id); addTarget = null },
+                showYt = showYt,
+                ytPlaylists = ytLists,
+                onPickYt = { p ->
+                    addTarget = null
+                    if (videoId != null) scope.launch {
+                        runCatching { app.yt.addToPlaylist(p.id, videoId) }
+                            .onSuccess { Toast.makeText(ctx, tr("Added to the YouTube Music playlist"), Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(ctx, tr("Couldn't add to that YouTube Music playlist"), Toast.LENGTH_SHORT).show() }
+                    }
+                },
+            )
+        }
     }
 
     PredictiveSeekBack(
@@ -563,31 +590,4 @@ private fun MainContent() {
         }
     }
 
-    addTarget?.let { song ->
-        val ctx = LocalContext.current
-        val loggedIn by app.yt.auth.loggedIn.collectAsStateWithLifecycle()
-        val videoId = song.videoId
-        val showYt = videoId != null && loggedIn
-        val ytLists by produceState<List<YtPlaylist>?>(null, song.id, showYt) {
-            value = if (showYt) {
-                runCatching { app.yt.playlists().filter { it.id != "LM" } }.getOrDefault(emptyList())
-            } else null
-        }
-        AddToPlaylistDialog(
-            playlists = playlists,
-            onDismiss = { addTarget = null },
-            onPick = { p: Playlist -> app.playlists.addSong(p.id, song.id); addTarget = null },
-            onCreate = { name -> app.playlists.addSong(app.playlists.create(name).id, song.id); addTarget = null },
-            showYt = showYt,
-            ytPlaylists = ytLists,
-            onPickYt = { p ->
-                addTarget = null
-                if (videoId != null) scope.launch {
-                    runCatching { app.yt.addToPlaylist(p.id, videoId) }
-                        .onSuccess { Toast.makeText(ctx, tr("Added to the YouTube Music playlist"), Toast.LENGTH_SHORT).show() }
-                        .onFailure { Toast.makeText(ctx, tr("Couldn't add to that YouTube Music playlist"), Toast.LENGTH_SHORT).show() }
-                }
-            },
-        )
-    }
 }

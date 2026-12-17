@@ -3,6 +3,7 @@
 package com.dre698.nadeko.player.ui.screens
 
 import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.PredictiveAlertDialog
 import com.dre698.nadeko.player.ui.components.predictiveShrink
 import com.dre698.nadeko.player.ui.components.rememberBackProgress
 import com.dre698.nadeko.player.ui.components.segment
@@ -584,15 +585,14 @@ fun DetailScreen(
 @Composable
 fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("New playlist")) },
-        text = {
-            OutlinedTextField(shape = RoundedCornerShape(16.dp), value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
-        },
+    PredictiveAlertDialog(
+        onDismiss = onDismiss,
+        title = tr("New playlist"),
         confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
         dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
+    ) {
+        OutlinedTextField(shape = RoundedCornerShape(16.dp), value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
+    }
 }
 
 @Composable
@@ -608,50 +608,49 @@ fun AddToPlaylistDialog(
     onPickYt: (YtPlaylist) -> Unit = {},
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Add to playlist")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                playlists.forEach { p ->
-                    Text(
-                        p.name,
-                        modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPick(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                OutlinedTextField(
-                    shape = RoundedCornerShape(16.dp),
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    placeholder = { Text(tr("New playlist name")) },
-                    modifier = Modifier.padding(top = 8.dp),
+    PredictiveAlertDialog(
+        onDismiss = onDismiss,
+        title = tr("Add to playlist"),
+        confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },
+        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            playlists.forEach { p ->
+                Text(
+                    p.name,
+                    modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPick(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    fontWeight = FontWeight.SemiBold,
                 )
-                if (showYt) {
-                    Text(
-                        tr("YouTube Music playlists"),
-                        modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    when {
-                        ytPlaylists == null -> Text(tr("Loading…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ytPlaylists.isEmpty() -> Text(tr("No playlists found"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        else -> ytPlaylists.forEach { p ->
-                            Text(
-                                p.title,
-                                modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPickYt(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            }
+            OutlinedTextField(
+                shape = RoundedCornerShape(16.dp),
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                placeholder = { Text(tr("New playlist name")) },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (showYt) {
+                Text(
+                    tr("YouTube Music playlists"),
+                    modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                when {
+                    ytPlaylists == null -> Text(tr("Loading…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ytPlaylists.isEmpty() -> Text(tr("No playlists found"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> ytPlaylists.forEach { p ->
+                        Text(
+                            p.title,
+                            modifier = Modifier.padding(bottom = 2.dp).segment().clickable { onPickYt(p) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create & add")) } },
-        dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
+        }
+    }
 }
