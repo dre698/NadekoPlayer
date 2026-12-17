@@ -1,6 +1,23 @@
 package com.dre698.nadeko.player.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,13 +27,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,37 +59,101 @@ fun ExcludedFoldersScreen(bottomPadding: Dp, onBack: () -> Unit) {
         (counts.keys + excluded).sortedBy { it.lowercase() }.map { it to (counts[it] ?: 0) }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding)) {
+    val hidden = folders.filter { (path, _) -> excluded.any { isInside(path, it) } }
+    val hiddenSongs = hidden.sumOf { it.second }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
-                Text(tr("Excluded folders"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+                Spacer(Modifier.width(12.dp))
+                Text(tr("Excluded folders"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
-            Text(
-                tr("Songs in a switched-on folder and its subfolders are hidden"),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.FolderOff, null, Modifier.size(32.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            if (hidden.isEmpty()) tr("All folders are shown") else "${hidden.size} ${tr("folders hidden")}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            if (hidden.isEmpty()) tr("Tap a folder to hide it from the library") else "$hiddenSongs ${tr("songs hidden")}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
         }
-        items(folders, key = { it.first }) { (path, count) ->
+        if (folders.isEmpty()) {
+            item {
+                Text(
+                    tr("No folders with songs"),
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        itemsIndexed(folders, key = { _, it -> it.first }) { i, (path, count) ->
             val own = path in excluded
             val byParent = excluded.any { it != path && isInside(path, it) }
+            val off = own || byParent
             fun toggle() = app.settings.excludedFolders.set(if (own) excluded - path else excluded + path)
-            Row(
-                Modifier.fillMaxWidth().clickable(enabled = !byParent) { toggle() }.padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val top = if (i == 0) 24.dp else 6.dp
+            val bottom = if (i == folders.lastIndex) 24.dp else 6.dp
+            val scheme = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                color = scheme.surfaceContainer,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(path.substringAfterLast('/'), fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "${path.removePrefix("/storage/emulated/0/")} · $count ${tr("songs")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Row(
+                    Modifier.clickable(enabled = !byParent) { toggle() }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(44.dp).background(if (off) scheme.surfaceContainerHighest else scheme.secondaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (off) Icons.Rounded.FolderOff else Icons.Rounded.Folder,
+                            null,
+                            tint = if (off) scheme.onSurfaceVariant else scheme.onSecondaryContainer,
+                        )
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp).alpha(if (off) 0.55f else 1f)) {
+                        Text(path.substringAfterLast('/'), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            path.removePrefix("/storage/emulated/0/"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                        )
+                        Text(
+                            if (byParent) tr("Hidden with parent folder") else "$count ${tr("songs")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.primary,
+                        )
+                    }
+                    FilledTonalIconToggleButton(checked = off, onCheckedChange = { toggle() }, enabled = !byParent) {
+                        Icon(
+                            if (off) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            tr(if (off) "Show folder" else "Hide folder"),
+                        )
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Switch(checked = own || byParent, enabled = !byParent, onCheckedChange = { toggle() })
             }
         }
     }
