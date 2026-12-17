@@ -132,7 +132,7 @@ internal class LyricsSources(context: Context) {
                     tried++
                     val body = Http.get("https://lyrics.paxsenix.org/apple-music/lyrics?id=${Http.enc(id)}") ?: continue
                     val found = fromPaxsenix(JSONObject(body))
-                    if (found != null && (best == null || score(found.lyrics, avoidCensored) > score(best.lyrics, avoidCensored))) best = found
+                    if (found != null && (best == null || LyricsSources.score(found.lyrics, avoidCensored) > LyricsSources.score(best.lyrics, avoidCensored))) best = found
                     if (best?.lyrics?.let { it.wordSynced && !(avoidCensored && censored(it)) } == true) break@outer
                 }
                 if (best != null) break@outer
@@ -360,6 +360,15 @@ internal class LyricsSources(context: Context) {
 
         /** True when the source masked words, e.g. "f***" or "****". */
         fun censored(l: Lyrics): Boolean = l.lines.any { CENSOR.containsMatchIn(it.text) }
+
+        /** Uncensored lyrics beat censored ones; within each group the timing quality decides. */
+        fun score(l: Lyrics, avoidCensored: Boolean): Int = rank(l) + if (avoidCensored && censored(l)) 0 else 10
+
+        fun rank(l: Lyrics): Int = when {
+            l.wordSynced -> 3
+            l.synced || l.instrumental -> 2
+            else -> 1
+        }
 
         private fun JSONObject.optStringOrNull(name: String): String? =
             if (isNull(name)) null else optString(name, "").takeIf { it.isNotBlank() }
