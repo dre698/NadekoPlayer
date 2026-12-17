@@ -67,6 +67,7 @@ fun HomeTab(
     isPlaying: Boolean,
     actions: LibraryActions,
     bottomPadding: Dp,
+    onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val app = LocalContext.current.nadeko
@@ -190,7 +191,7 @@ fun HomeTab(
             }
 
             if (plays.isNotEmpty()) {
-                item(key = "stats") { StatsCard(totalPlays, plays.size, streak, topArtist) }
+                item(key = "stats") { StatsCard(totalPlays, plays.size, streak, topArtist, onOpenStats) }
             }
         }
     }
@@ -257,8 +258,9 @@ private fun RecentCard(song: Song, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatsCard(plays: Int, songs: Int, streak: Int, topArtist: String?) {
+private fun StatsCard(plays: Int, songs: Int, streak: Int, topArtist: String?, onClick: () -> Unit) {
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,

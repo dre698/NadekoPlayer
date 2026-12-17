@@ -106,6 +106,7 @@ import com.dre698.nadeko.player.ui.screens.LibraryActions
 import com.dre698.nadeko.player.ui.screens.MiniPlayer
 import com.dre698.nadeko.player.ui.screens.PlaylistsTab
 import com.dre698.nadeko.player.ui.screens.SettingsScreen
+import com.dre698.nadeko.player.ui.screens.StatsScreen
 import com.dre698.nadeko.player.ui.screens.SongsTab
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.i18n.tr
@@ -115,6 +116,7 @@ private sealed interface Detail {
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
     data object Settings : Detail
+    data object Stats : Detail
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
     data class OfYt(val id: String, val title: String) : Detail
@@ -345,6 +347,7 @@ private fun MainContent() {
                     )
                 }
                 d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }
+                d is Detail.Stats -> StatsScreen(songs, current?.id, actions, bottomPadding) { detail = null }
                 d is Detail.Settings -> SettingsScreen(
                     bottomPadding,
                     onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
@@ -363,7 +366,10 @@ private fun MainContent() {
                         onRemove = { s -> p?.let { app.playlists.removeSong(it.id, s.id) } },
                     )
                 }
-                shownTab == 0 -> HomeTab(songs, current?.id, playing, actions, bottomPadding) { detail = Detail.Settings }
+                shownTab == 0 -> HomeTab(
+                    songs, current?.id, playing, actions, bottomPadding,
+                    onOpenStats = { detail = Detail.Stats },
+                ) { detail = Detail.Settings }
                 shownTab == 1 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
                 else -> LibraryScreen(
                     initialTab = libTab,
