@@ -102,24 +102,41 @@ internal class LyricsSources(context: Context) {
 
     private fun paxsenix(q: Query): Found? {
         if (q.artist.isEmpty()) return null
-        val songs = searchApple(q.title.replace(PARENTHESES, "") + " " + q.artist) ?: return null
         var best: Found? = null
         var tried = 0
-        // Explicit releases first: the clean edit of a track carries censored lyrics.
-        val order = (0 until songs.length()).sortedBy {
-            val explicit = songs.optJSONObject(it)?.optJSONObject("attributes")?.optString("contentRating") == "explicit"
-            if (avoidCensored && explicit) 0 else 1
+        val seen = HashSet<String>()
+        // Titles and artists are often written in another script than the catalog's (e.g. a Japanese tag vs
+        // "SCRAP ART"), so look in the US and JP catalogs and also by album and by artist alone.
+        val plainTitle = q.title.replace(PARENTHESES, "")
+        val terms = buildList {
+            add("$plainTitle ${q.artist}")
+            if (q.album.isNotEmpty()) add("${q.album} ${q.artist}")
+            add(q.artist)
         }
-        for (i in order) {
-            if (tried >= 2) break
-            val song = songs.optJSONObject(i) ?: continue
-            val a = song.optJSONObject("attributes") ?: continue
-            if (!sameTrack(q, a.optString("name"), a.optString("artistName"), (a.optLong("durationInMillis") / 1000).toInt())) continue
-            tried++
-            val body = Http.get("https://lyrics.paxsenix.org/apple-music/lyrics?id=${Http.enc(song.optString("id"))}") ?: continue
-            val found = fromPaxsenix(JSONObject(body))
-            if (found != null && (best == null || score(found.lyrics, avoidCensored) > score(best.lyrics, avoidCensored))) best = found
-            if (best?.lyrics?.let { it.wordSynced && !(avoidCensored && censored(it)) } == true) break
+        outer@ for (store in listOf("us", "jp")) {
+            for (term in terms) {
+                val songs = searchApple(term, store) ?: continue
+                // Explicit releases first: the clean edit of a track carries censored lyrics.
+                val order = (0 until songs.length()).sortedBy {
+                    val explicit = songs.optJSONObject(it)?.optJSONObject("attributes")?.optString("contentRating") == "explicit"
+                    if (avoidCensored && explicit) 0 else 1
+                }
+                for (i in order) {
+                    if (tried >= 2) break@outer
+                    val song = songs.optJSONObject(i) ?: continue
+                    val a = song.optJSONObject("attributes") ?: continue
+                    val id = song.optString("id")
+                    if (id.isEmpty() || id in seen) continue
+                    if (!sameTrack(q, a.optString("name"), a.optString("artistName"), (a.optLong("durationInMillis") / 1000).toInt(), loose = true)) continue
+                    seen += id
+                    tried++
+                    val body = Http.get("https://lyrics.paxsenix.org/apple-music/lyrics?id=${Http.enc(id)}") ?: continue
+                    val found = fromPaxsenix(JSONObject(body))
+                    if (found != null && (best == null || score(found.lyrics, avoidCensored) > score(best.lyrics, avoidCensored))) best = found
+                    if (best?.lyrics?.let { it.wordSynced && !(avoidCensored && censored(it)) } == true) break@outer
+                }
+                if (best != null) break@outer
+            }
         }
         return best
     }
@@ -159,8 +176,9 @@ internal class LyricsSources(context: Context) {
         return lineOnly
     }
 
-    private fun searchApple(term: String): JSONArray? {
-        val url = "https://amp-api.music.apple.com/v1/catalog/us/search?term=${Http.enc(term)}&types=songs&limit=10&l=en-US&platform=web"
+    private fun searchApple(term: String, store: String): JSONArray? {
+        val lang = if (store == "jp") "ja" else "en-US"
+        val url = "https://amp-api.music.apple.com/v1/catalog/$store/search?term=${Http.enc(term)}&types=songs&limit=10&l=$lang&platform=web"
         fun call(token: String) = Http.get(
             url,
             agent = Http.BROWSER_AGENT,
@@ -312,15 +330,22 @@ internal class LyricsSources(context: Context) {
         return Found(lyrics, "ttml", ttml)
     }
 
-    private fun sameTrack(q: Query, title: String?, artist: String?, seconds: Int): Boolean {
+    /**
+     * [loose] also accepts a title or artist written in another script when the length matches within 2 s
+     * and the other half still agrees, so a tag in Japanese finds the same song listed in Latin letters.
+     */
+    private fun sameTrack(q: Query, title: String?, artist: String?, seconds: Int, loose: Boolean = false): Boolean {
         if (title.isNullOrEmpty() || artist.isNullOrEmpty() || q.artist.isEmpty()) return false
         if (q.durationSec > 0 && seconds > 0 && abs(q.durationSec - seconds) > 5) return false
         val wanted = wordKey(q.title.replace(PARENTHESES, ""))
         val actual = wordKey(title.replace(PARENTHESES, ""))
-        if (wanted.isEmpty() || actual.isEmpty() || !(wanted.contains(actual) || actual.contains(wanted))) return false
+        val titleOk = wanted.isNotEmpty() && actual.isNotEmpty() && (wanted.contains(actual) || actual.contains(wanted))
         val wa = wordKey(q.artist)
         val aa = wordKey(artist)
-        return wa.isNotEmpty() && aa.isNotEmpty() && (wa.contains(aa) || aa.contains(wa))
+        val artistOk = wa.isNotEmpty() && aa.isNotEmpty() && (wa.contains(aa) || aa.contains(wa))
+        if (titleOk && artistOk) return true
+        if (!loose || q.durationSec <= 0 || seconds <= 0 || abs(q.durationSec - seconds) > 2) return false
+        return titleOk || artistOk
     }
 
     private fun wordKey(s: String) = NOT_WORD.replace(s.lowercase(), "")
