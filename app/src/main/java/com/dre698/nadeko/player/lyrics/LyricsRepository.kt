@@ -396,7 +396,8 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         val q = queryFor(song)
         val avoidCensored = settings.avoidCensored.flow.value
         sources.avoidCensored = avoidCensored
-        val list = raceSources(song, settings.lyricsSourceOrder.flow.value, settings.preferTtml.flow.value, q.title.isNotEmpty(), includeSaved)
+        val wordFirst = settings.preferTtml.flow.value
+        val list = raceSources(song, settings.lyricsSourceOrder.flow.value, wordFirst, q.title.isNotEmpty(), includeSaved)
         if (list.isEmpty()) return LyricsUi.NotFound
         val tasks: List<Deferred<Result<Found?>>> = list.map { s -> ioScope.async { runCatching { s.run(q) } } }
         var failed = false
@@ -420,18 +421,26 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                         if (list[i].core) failed = true
                     }
                 // The user's priority order decides the winner (see settings.lyricsSourceOrder), so
-                // stop as soon as the highest-ranked usable hit arrives: no later, lower-priority
-                // source could ever be preferred over it.
+                // stop as soon as the highest-ranked usable hit arrives. With word-synced lyrics
+                // preferred, a line-only online hit is not final: lower sources may still have
+                // per-word timing. The user's own files (saved, local) always end the search.
                 val hit = found[i]
-                if (hit != null && !(avoidCensored && LyricsSources.censored(hit.lyrics))) break
+                val own = list[i].name == "Saved file" || list[i].name == "Local file"
+                if (hit != null && !(avoidCensored && LyricsSources.censored(hit.lyrics)) &&
+                    (own || !wordFirst || hit.lyrics.wordSynced)
+                ) break
             }
         } finally {
             tasks.forEach { it.cancel() }
         }
         // First hit in priority order wins; a censored one is kept only as a last resort when
         // "Avoid censored lyrics" is on and nothing further down the order was clean.
-        val best = found.firstOrNull { it != null && !(avoidCensored && LyricsSources.censored(it.lyrics)) }
-            ?: found.firstOrNull { it != null }
+        val usable = found.filterNotNull()
+        val clean = usable.filter { !(avoidCensored && LyricsSources.censored(it.lyrics)) }
+        // Per-word timing first (when preferred), otherwise line timing, each in priority order.
+        fun pick(pool: List<Found>): Found? =
+            (if (wordFirst) pool.firstOrNull { it.lyrics.wordSynced } else null) ?: pool.firstOrNull()
+        val best = pick(clean) ?: pick(usable)
         if (best != null) {
             if (best.ext != null && best.raw != null) store(song, best.ext, best.raw)
             return LyricsUi.Ready(best.lyrics)
