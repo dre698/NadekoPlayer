@@ -337,20 +337,20 @@ private fun LyricLineItem(
                     ),
             )
             val bg = line.background
+            // An ad-lib can keep singing after the main line is done, so it stays on screen
+            // until its own last word ends (like Apple Music), not just while the line is active.
+            val bgEnd = bg?.words?.lastOrNull()?.end
+            // ...but it only shows up once its own first word has started.
+            val bgStart = bg?.words?.firstOrNull()?.start ?: bg?.time ?: 0L
+            val adlibVisible = bg != null && when {
+                role == LineRole.Future -> false
+                frame.longValue < bgStart -> false
+                bgEnd != null -> frame.longValue < bgEnd
+                else -> active
+            }
             if (bg != null && bg.text.isNotBlank()) {
                 val bgOverlay = bg.words != null
                 var bgLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-                // An ad-lib can keep singing after the main line is done, so it stays on screen
-                // until its own last word ends (like Apple Music), not just while the line is active.
-                val bgEnd = bg.words?.lastOrNull()?.end
-                // ...but it only shows up once its own first word has started.
-                val bgStart = bg.words?.firstOrNull()?.start ?: bg.time
-                val adlibVisible = when {
-                    role == LineRole.Future -> false
-                    frame.longValue < bgStart -> false
-                    bgEnd != null -> frame.longValue < bgEnd
-                    else -> active
-                }
                 AnimatedVisibility(
                     visible = adlibVisible,
                     enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.85f, transformOrigin = TransformOrigin(originX, 0.5f)),
@@ -388,8 +388,13 @@ private fun LyricLineItem(
                 }
             }
             if (showRomanization && !line.romanization.isNullOrBlank()) {
+                // The ad-lib's reading ("main (ad-lib)") only appears while the ad-lib itself is on screen.
+                val roman = line.romanization.let { r ->
+                    val m = if (bg != null && !adlibVisible) AD_LIB_ROMAN.find(r) else null
+                    m?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: r
+                }
                 Text(
-                    text = line.romanization,
+                    text = roman,
                     color = color.copy(alpha = color.alpha * 0.85f),
                     fontSize = 20.sp * textScale,
                     lineHeight = 26.sp * textScale,
@@ -410,6 +415,8 @@ private fun LyricLineItem(
         }
     }
 }
+
+private val AD_LIB_ROMAN = Regex("""^(.*?)\s*\(([^()]*)\)\s*$""")
 
 @Composable
 private fun InterludeDots(startMs: Long, endMs: Long, active: Boolean, frame: MutableLongState, color: Color, align: TextAlign) {
