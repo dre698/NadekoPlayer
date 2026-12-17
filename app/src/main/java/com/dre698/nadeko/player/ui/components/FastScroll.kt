@@ -49,9 +49,31 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 
-/** Lists shorter than this never show a scroll bar. */
-private const val MIN_ITEMS = 15
+/** Room kept free beside the rows for the scroll bar. */
+private val SCROLLBAR_SPACE = 16.dp
 
 private fun bubbleText(f: Float, total: Int, headerItems: Int, label: ((Int) -> String?)?): String {
     val i = (f * (total - 1).coerceAtLeast(0)).roundToInt()
@@ -61,90 +83,155 @@ private fun bubbleText(f: Float, total: Int, headerItems: Int, label: ((Int) -> 
 }
 
 /**
- * A scroll bar that appears while scrolling and can be dragged to jump through the list. While it is dragged a
- * bubble shows where it is (the letter of the section, or the position when the order has no letters).
+ * The scroll bar of PixelPlayer: a thin track with a gap around the handle, which swells into a grip while
+ * held. A bubble beside it shows where the list is (the section letter, or the position without letters).
  */
 @Composable
 private fun ScrollThumb(
     progress: () -> Float,
-    scrolling: Boolean,
-    enabled: Boolean,
     bottomInset: Dp,
     bubble: (Float) -> String,
     onDrag: (Float) -> Unit,
 ) {
+    var pressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(scrolling, dragging) {
-        if (scrolling || dragging) {
-            visible = true
-        } else {
-            delay(1200)
-            visible = false
-        }
-    }
-    val fade by animateFloatAsState(if (visible && enabled) 1f else 0f, tween(200), label = "scrollThumb")
+    var bubbleWidth by remember { mutableIntStateOf(0) }
     val currentProgress by rememberUpdatedState(progress)
     val currentDrag by rememberUpdatedState(onDrag)
-    if (fade < 0.01f && !dragging) return
+    val held = pressed || dragging
+
+    val width by animateDpAsState(if (held) 28.dp else 8.dp, tween(200), label = "thumbWidth")
+    val grip by animateFloatAsState(if (held) 1f else 0f, tween(200), label = "thumbGrip")
+    val label by animateFloatAsState(if (dragging) 1f else 0f, tween(180), label = "thumbLabel")
 
     val scheme = MaterialTheme.colorScheme
-    val thumbHeight = 72.dp
-    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+    val handleHeight = 48.dp
+    BoxWithConstraints(Modifier.fillMaxSize().padding(top = 8.dp, bottom = bottomInset + 8.dp)) {
         val density = LocalDensity.current
-        val trackPx = with(density) { (maxHeight - thumbHeight).toPx() }.coerceAtLeast(1f)
-        val shown = if (dragging) dragFraction else progress()
-        val y = (shown * trackPx).roundToInt()
-        if (dragging) {
-            Box(
-                Modifier.align(Alignment.TopEnd).offset { IntOffset(0, y) }.height(thumbHeight).padding(end = 48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(shape = RoundedCornerShape(20.dp), color = scheme.primaryContainer, shadowElevation = 4.dp) {
-                    Text(
-                        bubble(shown),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = scheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-        Box(
+        val handlePx = with(density) { handleHeight.toPx() }
+        val trackPx = with(density) { maxHeight.toPx() - handlePx }.coerceAtLeast(1f)
+        fun fraction() = if (dragging) dragFraction else currentProgress()
+
+        Canvas(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(0, y) }
-                .width(36.dp)
-                .height(thumbHeight)
-                .graphicsLayer { alpha = if (dragging) 1f else fade }
+                .width(24.dp)
+                .fillMaxHeight()
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    })
+                }
                 .pointerInput(trackPx) {
+                    var grab = 0f
+                    fun moveTo(y: Float) {
+                        dragFraction = ((y - grab) / trackPx).coerceIn(0f, 1f)
+                        currentDrag(dragFraction)
+                    }
                     detectVerticalDragGestures(
-                        onDragStart = {
-                            dragging = true
+                        onDragStart = { at ->
+                            val top = currentProgress() * trackPx
                             dragFraction = currentProgress()
+                            dragging = true
+                            // Grabbing the handle keeps it under the finger; elsewhere it jumps there.
+                            if (at.y in top..(top + handlePx)) {
+                                grab = at.y - top
+                            } else {
+                                grab = handlePx / 2f
+                                moveTo(at.y)
+                            }
                         },
                         onDragEnd = { dragging = false },
                         onDragCancel = { dragging = false },
-                    ) { change, dy ->
+                    ) { change, _ ->
                         change.consume()
-                        dragFraction = (dragFraction + dy / trackPx).coerceIn(0f, 1f)
-                        currentDrag(dragFraction)
+                        moveTo(change.position.y)
                     }
                 },
-            contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(
-                Modifier
-                    .padding(end = 4.dp)
-                    .width(if (dragging) 10.dp else 6.dp)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(if (dragging) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.7f)),
+            val track = 8.dp.toPx()
+            val gap = 8.dp.toPx()
+            val right = size.width - 4.dp.toPx()
+            val x = right - track / 2f
+            val top = fraction() * trackPx
+            if (top > gap) {
+                drawLine(scheme.secondaryContainer, Offset(x, track / 2f), Offset(x, top - gap), track, StrokeCap.Round)
+            }
+            if (top + handlePx + gap < size.height) {
+                drawLine(scheme.secondaryContainer, Offset(x, top + handlePx + gap), Offset(x, size.height - track / 2f), track, StrokeCap.Round)
+            }
+            val w = width.toPx()
+            val round = CornerRadius(w / 2f)
+            val flat = CornerRadius(minOf(6.dp.toPx(), w / 2f))
+            val handle = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        rect = Rect(Offset(right - w, top), Size(w, handlePx)),
+                        topLeft = round, topRight = flat, bottomRight = flat, bottomLeft = round,
+                    ),
+                )
+            }
+            drawPath(handle, scheme.primary)
+        }
+
+        if (grip > 0f) {
+            Icon(
+                Icons.Rounded.UnfoldMore,
+                null,
+                tint = scheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        val x = -(4.dp + width / 2 - 12.dp).roundToPx()
+                        IntOffset(x, (fraction() * trackPx + handlePx / 2f - 12.dp.toPx()).roundToInt())
+                    }
+                    .size(24.dp)
+                    .graphicsLayer { alpha = grip; scaleX = grip; scaleY = grip },
             )
         }
+
+        if (label > 0f) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        IntOffset(-42.dp.roundToPx(), (fraction() * trackPx + handlePx / 2f - 24.dp.toPx()).roundToInt())
+                    }
+                    .onSizeChanged { bubbleWidth = it.width }
+                    .height(48.dp)
+                    .widthIn(min = 48.dp)
+                    .graphicsLayer {
+                        alpha = if (bubbleWidth > 0) label else 0f
+                        scaleX = 0.82f + 0.18f * label
+                        scaleY = 0.82f + 0.18f * label
+                    },
+                shape = CircleShape,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
+                tonalElevation = 6.dp,
+                shadowElevation = 2.dp,
+            ) {
+                Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(bubble(fraction()), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
     }
+}
+
+@Composable
+private fun PaddingValues.withScrollbar(shown: Boolean): PaddingValues {
+    if (!shown) return this
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(direction) + SCROLLBAR_SPACE,
+        bottom = calculateBottomPadding(),
+    )
 }
 
 /** A [LazyColumn] with a draggable scroll bar. [headerItems] counts items before the first real row. */
@@ -164,18 +251,20 @@ fun FastScrollLazyColumn(
             val info = state.layoutInfo
             val range = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
             val size = info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1
-            ((state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / size.toFloat()) / range).coerceIn(0f, 1f)
+            when {
+                !state.canScrollBackward -> 0f
+                !state.canScrollForward -> 1f
+                else -> ((state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / size.toFloat()) / range).coerceIn(0f, 1f)
+            }
         }
     }
     val enabled by remember(state) {
-        derivedStateOf { state.layoutInfo.totalItemsCount >= MIN_ITEMS && (state.canScrollForward || state.canScrollBackward) }
+        derivedStateOf { state.canScrollForward || state.canScrollBackward }
     }
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = contentPadding, content = content)
-        ScrollThumb(
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = contentPadding.withScrollbar(enabled), content = content)
+        if (enabled) ScrollThumb(
             progress = { progress },
-            scrolling = state.isScrollInProgress,
-            enabled = enabled,
             bottomInset = bottomInset,
             bubble = { f -> bubbleText(f, state.layoutInfo.totalItemsCount, headerItems, label) },
             onDrag = { f ->
@@ -205,21 +294,23 @@ fun FastScrollLazyGrid(
             val info = state.layoutInfo
             val range = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
             val size = info.visibleItemsInfo.firstOrNull()?.size?.height?.coerceAtLeast(1) ?: 1
-            ((state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / size.toFloat()) / range).coerceIn(0f, 1f)
+            when {
+                !state.canScrollBackward -> 0f
+                !state.canScrollForward -> 1f
+                else -> ((state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / size.toFloat()) / range).coerceIn(0f, 1f)
+            }
         }
     }
     val enabled by remember(state) {
-        derivedStateOf { state.layoutInfo.totalItemsCount >= MIN_ITEMS && (state.canScrollForward || state.canScrollBackward) }
+        derivedStateOf { state.canScrollForward || state.canScrollBackward }
     }
     Box(modifier) {
         LazyVerticalGrid(
-            columns, Modifier.fillMaxSize(), state = state, contentPadding = contentPadding,
+            columns, Modifier.fillMaxSize(), state = state, contentPadding = contentPadding.withScrollbar(enabled),
             verticalArrangement = verticalArrangement, horizontalArrangement = horizontalArrangement, content = content,
         )
-        ScrollThumb(
+        if (enabled) ScrollThumb(
             progress = { progress },
-            scrolling = state.isScrollInProgress,
-            enabled = enabled,
             bottomInset = bottomInset,
             bubble = { f -> bubbleText(f, state.layoutInfo.totalItemsCount, 0, label) },
             onDrag = { f ->
