@@ -78,6 +78,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,6 +148,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -902,23 +906,24 @@ private fun QueueSheet(onDismiss: () -> Unit) {
             if (played.isNotEmpty()) {
                 item(key = "played-label") { QueueLabel(tr("Played")) }
                 itemsIndexed(played, key = { _, e -> "p${e.window}" }) { i, e ->
-                    QueueRow(e, groupShape(i, played.size), QueueState.Played, { controller.skipTo(e.window) }, null)
+                    QueueRow(e, groupShape(i, played.size), QueueState.Played, { controller.skipTo(e.window) }, null, Modifier.animateItem())
                 }
             }
             if (cur >= 0) {
                 item(key = "now-label") { QueueLabel(tr("Now playing")) }
                 item(key = "now") {
-                    QueueRow(entries[cur], RoundedCornerShape(36.dp), QueueState.Current, { controller.skipTo(entries[cur].window) }, null)
+                    QueueRow(entries[cur], RoundedCornerShape(36.dp), QueueState.Current, { controller.skipTo(entries[cur].window) }, null, Modifier.animateItem())
                 }
             }
             if (upcoming.isNotEmpty()) {
                 item(key = "up-label") { QueueLabel("${tr("Up next")} · ${upcoming.size}") }
                 itemsIndexed(upcoming, key = { _, e -> "u${e.window}" }) { i, e ->
-                    QueueRow(
-                        e, groupShape(i, upcoming.size), QueueState.Upcoming,
-                        { controller.skipTo(e.window) },
-                        { controller.removeFromQueue(e.window) },
-                    )
+                    val shape = groupShape(i, upcoming.size)
+                    val remove = { controller.removeFromQueue(e.window) }
+                    // Swipe either way to drop a song from the queue; the neighbours slide up to close the gap.
+                    SwipeToRemove(shape, onRemove = { remove() }, modifier = Modifier.animateItem()) {
+                        QueueRow(e, shape, QueueState.Upcoming, { controller.skipTo(e.window) }, { remove() })
+                    }
                 }
             }
         }
@@ -937,14 +942,14 @@ private fun QueueLabel(text: String) {
 }
 
 @Composable
-private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick: () -> Unit, onRemove: (() -> Unit)?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val current = state == QueueState.Current
     val dim = if (state == QueueState.Played) 0.55f else 1f
     val title = if (current) scheme.onSecondaryContainer else scheme.onSurface
     val sub = if (current) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 1.dp)
             .clip(shape)
@@ -980,4 +985,46 @@ private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick
             IconButton(shapes = IconButtonDefaults.shapes(), onClick = onRemove) { Icon(Icons.Rounded.Close, tr("Remove from queue")) }
         }
     }
+}
+
+/** Swipe a row sideways to remove it; the red track grows under the row as it moves. */
+@Composable
+private fun SwipeToRemove(shape: Shape, onRemove: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value != SwipeToDismissBoxValue.Settled) onRemove()
+            value != SwipeToDismissBoxValue.Settled
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        backgroundContent = {
+            val dir = state.dismissDirection
+            if (dir != SwipeToDismissBoxValue.Settled) {
+                val progress = state.progress.coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .clip(shape)
+                        .background(scheme.errorContainer.copy(alpha = 0.4f + 0.6f * progress))
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
+                ) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        tr("Remove from queue"),
+                        Modifier.graphicsLayer {
+                            val k = 0.6f + 0.4f * progress
+                            scaleX = k
+                            scaleY = k
+                        },
+                        tint = scheme.onErrorContainer,
+                    )
+                }
+            }
+        },
+    ) { content() }
 }

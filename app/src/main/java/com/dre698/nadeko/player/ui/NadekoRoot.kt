@@ -342,6 +342,17 @@ private fun MainContent() {
     val barBlock = navInset + 12.dp + 64.dp
     val bottomPadding = barBlock + if (current != null) 100.dp else 16.dp
 
+    // Back from another tab drags the page transition to Home. Declared before the pages so a search bar
+    // inside them keeps the gesture while it is open.
+    PredictiveSeekBack(
+        state = pageState,
+        enabled = !sheetVisible && detail == null && tab != 0,
+        from = tab to detail,
+        to = 0 to detail,
+        onDragging = { draggingBack = it },
+        onBack = { tab = 0 },
+    )
+
     Box(Modifier.fillMaxSize().onSizeChanged { containerH = it.height.toFloat().coerceAtLeast(1f) }) {
         CompositionLocalProvider(LocalBackBlocked provides sheetVisible) {
         rememberTransition(pageState, label = "menu").AnimatedContent(
