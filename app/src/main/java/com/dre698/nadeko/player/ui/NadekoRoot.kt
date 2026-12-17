@@ -553,7 +553,7 @@ private fun MainContent() {
         onDragging = { draggingBack = it },
         onBack = { detail = detail.parent },
     )
-    PredictiveBackHandler(enabled = sheetVisible) { progress ->
+    PredictiveBackHandler(enabled = sheetVisible && !showQueue) { progress ->
         try {
             progress.collect { backAnim.snapTo(it.progress) }
             setExpanded(false)

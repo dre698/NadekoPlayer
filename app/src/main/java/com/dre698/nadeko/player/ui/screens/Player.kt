@@ -2,10 +2,17 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.animation.core.animate
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
@@ -887,38 +894,107 @@ private fun QueueSheet(onDismiss: () -> Unit) {
     val upcoming = if (cur >= 0) entries.subList(cur + 1, entries.size) else entries
     val total = entries.sumOf { it.song.durationMs }
 
-    val sheetState = rememberModalBottomSheetState()
+    // Not a ModalBottomSheet: that lives in its own window. An overlay in this window can follow
+    // the back gesture, the same way PixelPlayer builds its queue.
     val scope = rememberCoroutineScope()
+    val hidden = remember { Animatable(1f) }
     val back = remember { Animatable(0f) }
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    var height by remember { mutableFloatStateOf(1f) }
+    val dismiss by rememberUpdatedState(onDismiss)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        // Back is handled below so the sheet can follow the gesture.
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-        modifier = Modifier
-            .statusBarsPadding()
-            .graphicsLayer {
-                val b = back.value
-                val s = 1f - 0.1f * b
-                scaleX = s
-                scaleY = s
-                translationY = b * 24.dp.toPx()
-                transformOrigin = TransformOrigin(0.5f, 1f)
-            },
-    ) {
-        // Must sit inside the sheet: it has its own window and back dispatcher.
-        PredictiveBackHandler { events ->
-            try {
-                events.collect { back.snapTo(it.progress) }
-                scope.launch {
-                    sheetState.hide()
-                    onDismiss()
-                }
-            } catch (e: CancellationException) {
-                scope.launch { back.animateTo(0f, tween(200)) }
+    fun close() {
+        scope.launch {
+            hidden.animateTo(1f, tween(250))
+            dismiss()
+        }
+    }
+
+    suspend fun settle(velocity: Float) {
+        if (dragPx > height * 0.25f || (dragPx > 0f && velocity > 1200f)) {
+            hidden.snapTo((dragPx / height).coerceIn(0f, 1f))
+            dragPx = 0f
+            close()
+        } else {
+            animate(dragPx, 0f, animationSpec = tween(200)) { v, _ -> dragPx = v }
+        }
+    }
+
+    // Pulling down on a list that is already at the top drags the sheet instead.
+    val nested = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || dragPx <= 0f) return Offset.Zero
+                val used = maxOf(available.y, -dragPx)
+                dragPx += used
+                return Offset(0f, used)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                dragPx += available.y
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragPx <= 0f) return Velocity.Zero
+                settle(available.y)
+                return available
             }
         }
+    }
+
+    LaunchedEffect(Unit) { hidden.animateTo(0f, tween(300)) }
+
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { back.snapTo(it.progress) }
+            close()
+        } catch (e: CancellationException) {
+            scope.launch { back.animateTo(0f, tween(200)) }
+        }
+    }
+
+    // Scrim; tapping it closes the queue.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val open = (1f - hidden.value - dragPx / height).coerceIn(0f, 1f) * (1f - back.value)
+                drawRect(Color.Black, alpha = 0.4f * open)
+            }
+            .pointerInput(Unit) { detectTapGestures { close() } },
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 8.dp)
+            .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
+            .graphicsLayer {
+                val b = back.value
+                val scale = 1f - 0.1f * b
+                scaleX = scale
+                scaleY = scale
+                translationY = hidden.value * size.height + dragPx + b * 80.dp.toPx()
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .nestedScroll(nested),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+      Column {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .draggable(
+                    rememberDraggableState { dragPx = (dragPx + it).coerceAtLeast(0f) },
+                    Orientation.Vertical,
+                    onDragStopped = { settle(it) },
+                ),
+            contentAlignment = Alignment.Center,
+        ) { BottomSheetDefaults.DragHandle() }
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(
@@ -960,6 +1036,7 @@ private fun QueueSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+      }
     }
 }
 
