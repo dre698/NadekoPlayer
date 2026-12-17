@@ -355,7 +355,9 @@ fun FullPlayer(
                     }
                 }
                 Column(
+                    // The bars take the touches, so a tap cannot seek to a line hidden behind them.
                     Modifier.align(Alignment.TopStart).fillMaxWidth().onSizeChanged { topPx = it.height }
+                        .pointerInput(Unit) { detectTapGestures { } }
                         .statusBarsPadding().padding(horizontal = 24.dp),
                 ) {
                     AnimatedVisibility(
@@ -376,6 +378,7 @@ fun FullPlayer(
                 }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bottomPx = it.height }
+                        .pointerInput(Unit) { detectTapGestures { } }
                         .navigationBarsPadding().padding(horizontal = 24.dp),
                 ) {
                     AnimatedVisibility(
