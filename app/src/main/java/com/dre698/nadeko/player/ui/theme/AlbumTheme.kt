@@ -1,6 +1,7 @@
 package com.dre698.nadeko.player.ui.theme
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -19,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.nadeko.player.data.ArtCache
@@ -27,10 +29,9 @@ import com.dre698.nadeko.player.nadeko
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.quantize.QuantizerCelebi
-import com.materialkolor.score.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Picks one seed color per cover; the result (including "no usable color") is cached per song. */
 object AlbumSeeds {
@@ -43,14 +44,17 @@ object AlbumSeeds {
         val rgb = withContext(Dispatchers.Default) {
             runCatching {
                 if (bmp == null) return@runCatching null
-                val pixels = IntArray(bmp.width * bmp.height)
-                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                val quantized = QuantizerCelebi.quantize(pixels, 128)
-                // Material's scorer favours colors that are both chromatic (target ~48) and common,
-                // keeps hues apart and drops near-gray ones.
-                val picked = Score.score(quantized, 4, null, true).firstOrNull()
-                // Gray covers have nothing to score: fall back to the most common color.
-                (picked ?: quantized.maxByOrNull { it.value }?.key)?.let { it or (0xFF shl 24) }
+                // Same working size as PixelPlayer.
+                val scale = minOf(1f, 128f / maxOf(bmp.width, bmp.height))
+                val small = Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).roundToInt().coerceAtLeast(1),
+                    (bmp.height * scale).roundToInt().coerceAtLeast(1),
+                    true,
+                )
+                val pixels = IntArray(small.width * small.height)
+                small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+                selectSeedArgb(pixels)
             }.getOrNull()
         }
         cache.put(song.id, rgb ?: NONE)
@@ -85,12 +89,14 @@ fun AlbumTheme(song: Song?, content: @Composable () -> Unit) {
     }
     val target = remember(seed, dark, base, paletteKey) {
         seed?.let {
-            dynamicColorScheme(
+            val scheme = dynamicColorScheme(
                 seedColor = it,
                 isDark = dark,
                 style = paletteStyleOf(paletteKey),
-                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+                // PixelPlayer's cover colors follow the 2021 spec.
+                specVersion = ColorSpec.SpecVersion.SPEC_2021,
             )
+            if (isGraySeed(it.toArgb())) scheme.toGrayscale() else scheme
         } ?: base
     }
     MaterialExpressiveTheme(
