@@ -65,6 +65,7 @@ fun SettingsScreen(
     bottomPadding: Dp,
     onOpenArtistSeparators: () -> Unit,
     onOpenExcludedFolders: () -> Unit,
+    onOpenLyricsSourceOrder: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -129,6 +130,7 @@ fun SettingsScreen(
 
         Section(tr("Lyrics")) {
             SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline)
+            ActionRow(tr("Lyrics source priority"), tr("Choose which lyrics source is tried first"), onOpenLyricsSourceOrder)
             SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml)
             SwitchRow(tr("Avoid censored lyrics"), tr("Prefer sources without masked words like ****. Clear the lyrics cache to refetch."), settings.avoidCensored)
             SwitchRow(tr("Show translation"), tr("Translated to the app language automatically"), settings.showTranslation)

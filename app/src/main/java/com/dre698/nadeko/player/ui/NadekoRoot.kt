@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
 import com.dre698.nadeko.player.ui.screens.ExcludedFoldersScreen
+import com.dre698.nadeko.player.ui.screens.LyricsSourceOrderScreen
 import com.dre698.nadeko.player.ui.screens.YtPlaylistScreen
 import com.dre698.nadeko.player.ui.screens.YtTab
 import kotlinx.coroutines.launch
@@ -128,6 +129,7 @@ private sealed interface Detail {
     data object Stats : Detail
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
+    data object LyricsSourceOrder : Detail
     data class OfYt(val id: String, val title: String) : Detail
 }
 
@@ -135,7 +137,7 @@ private sealed interface Detail {
 private val Detail?.depth: Int
     get() = when (this) {
         null -> 0
-        Detail.ArtistSeparators, Detail.ExcludedFolders -> 2
+        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder -> 2
         else -> 1
     }
 
@@ -409,10 +411,12 @@ private fun MainContent() {
                     bottomPadding,
                     onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
                     onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
+                    onOpenLyricsSourceOrder = { detail = Detail.LyricsSourceOrder },
                     onBack = { detail = null },
                 )
                 d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = Detail.Settings }
+                d is Detail.LyricsSourceOrder -> LyricsSourceOrderScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }

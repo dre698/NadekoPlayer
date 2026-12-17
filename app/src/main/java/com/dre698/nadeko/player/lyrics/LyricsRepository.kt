@@ -30,9 +30,10 @@ sealed interface LyricsUi {
 }
 
 /**
- * Resolution order: manually saved/chosen file -> sidecar file next to the song -> local cache ->
- * online (all sources in parallel, word-synced TTML preferred over LRC). Everything found online
- * is cached.
+ * Resolution order: manually saved/chosen file -> local cache (a previous fetch) -> the user's
+ * lyrics-source priority order (settings.lyricsSourceOrder, see [LyricsSourceCatalog]), which
+ * interleaves the local sidecar file with the online providers and races them in parallel,
+ * keeping the result from whichever ranks highest. Everything found online is cached.
  */
 class LyricsRepository(private val context: Context, private val settings: AppSettings) {
 
@@ -54,10 +55,16 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     suspend fun load(song: Song, force: Boolean): LyricsUi = withContext(Dispatchers.IO) {
         if (!force) {
             readStored(manualDir, song, "Saved file")?.let { return@withContext LyricsUi.Ready(it) }
-            readSidecar(song)?.let { return@withContext LyricsUi.Ready(it) }
+            // A memoized previous fetch always short-circuits; it already reflects whatever the
+            // priority order produced the last time this song was resolved. Reordering the
+            // settings, or dropping a new sidecar file next to the song, applies on the next
+            // actual resolution (a refetch, or after clearing the lyrics cache).
             readStored(cacheDir, song, null)?.let { return@withContext LyricsUi.Ready(it) }
             if (negativeFresh(song)) return@withContext LyricsUi.NotFound
-            if (!settings.fetchOnline.flow.value) return@withContext LyricsUi.NotFound
+            if (!settings.fetchOnline.flow.value) {
+                readSidecar(song)?.let { return@withContext LyricsUi.Ready(it) }
+                return@withContext LyricsUi.NotFound
+            }
         }
         fetchOnline(song)
     }
@@ -328,12 +335,27 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
 
     // ---- online ------------------------------------------------------------------------
 
+    /**
+     * The local sidecar file plus the online providers, in the order [order] says (unknown or
+     * missing ids are normalized against [LyricsSourceCatalog] first) — filtered down to TTML
+     * providers only when [includeTtml] is on, and to the local file alone when [onlineOk] is
+     * false (nothing to search online for).
+     */
+    private fun raceSources(song: Song, order: List<String>, includeTtml: Boolean, onlineOk: Boolean): List<Source> {
+        val local = Source("Local file", false) { _ -> readSidecar(song)?.let { Found(it, null, null) } }
+        val all = sources.byId() + (LyricsSourceCatalog.LOCAL to local)
+        val ids = LyricsSourceCatalog.normalize(order)
+            .filter { includeTtml || it !in LyricsSourceCatalog.TTML_IDS }
+            .filter { onlineOk || it == LyricsSourceCatalog.LOCAL }
+        return ids.mapNotNull { all[it] }
+    }
+
     private suspend fun fetchOnline(song: Song): LyricsUi {
         val q = queryFor(song)
-        if (q.title.isEmpty()) return LyricsUi.NotFound
         val avoidCensored = settings.avoidCensored.flow.value
         sources.avoidCensored = avoidCensored
-        val list = sources.all(settings.preferTtml.flow.value)
+        val list = raceSources(song, settings.lyricsSourceOrder.flow.value, settings.preferTtml.flow.value, q.title.isNotEmpty())
+        if (list.isEmpty()) return LyricsUi.NotFound
         val tasks: List<Deferred<Result<Found?>>> = list.map { s -> ioScope.async { runCatching { s.run(q) } } }
         var failed = false
         val found = arrayOfNulls<Found>(list.size)
@@ -355,15 +377,19 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                         android.util.Log.w("Lyrics", "${list[i].name} failed", e)
                         if (list[i].core) failed = true
                     }
-                if (found[i]?.lyrics?.let { it.wordSynced && !(avoidCensored && LyricsSources.censored(it)) } == true) break
+                // The user's priority order decides the winner (see settings.lyricsSourceOrder), so
+                // stop as soon as the highest-ranked usable hit arrives: no later, lower-priority
+                // source could ever be preferred over it.
+                val hit = found[i]
+                if (hit != null && !(avoidCensored && LyricsSources.censored(hit.lyrics))) break
             }
         } finally {
             tasks.forEach { it.cancel() }
         }
-        var best: Found? = null
-        for (f in found) {
-            if (f != null && (best == null || LyricsSources.score(f.lyrics, avoidCensored) > LyricsSources.score(best.lyrics, avoidCensored))) best = f
-        }
+        // First hit in priority order wins; a censored one is kept only as a last resort when
+        // "Avoid censored lyrics" is on and nothing further down the order was clean.
+        val best = found.firstOrNull { it != null && !(avoidCensored && LyricsSources.censored(it.lyrics)) }
+            ?: found.firstOrNull { it != null }
         if (best != null) {
             if (best.ext != null && best.raw != null) store(song, best.ext, best.raw)
             return LyricsUi.Ready(best.lyrics)

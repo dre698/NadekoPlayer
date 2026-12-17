@@ -65,7 +65,8 @@ internal object Http {
 /**
  * Online lyric sources, modelled on exteraless: Better Lyrics, Apple Music (through Paxsenix),
  * Binimum and LyricsPlus give word-level timing; LRCLIB is the line-level fallback. They run in
- * parallel and the best result wins.
+ * parallel; which result is kept is decided by the user's lyrics-source priority order in
+ * Settings (see [LyricsSourceCatalog] and [LyricsRepository]), not by picking the best one.
  */
 internal class LyricsSources(context: Context) {
 
@@ -76,15 +77,14 @@ internal class LyricsSources(context: Context) {
     @Volatile var avoidCensored: Boolean = false
     private val tokenLock = Any()
 
-    fun all(includeTtml: Boolean): List<Source> = buildList {
-        if (includeTtml) {
-            add(Source("Better Lyrics", false, this@LyricsSources::betterLyrics))
-            add(Source("Apple Music", false, this@LyricsSources::paxsenix))
-            add(Source("Binimum", false, this@LyricsSources::binimum))
-            add(Source("LyricsPlus", false, this@LyricsSources::lyricsPlus))
-        }
-        add(Source("LRCLIB", true, this@LyricsSources::lrclib))
-    }
+    /** All online sources, keyed by their [LyricsSourceCatalog] id so [LyricsRepository] can order them. */
+    fun byId(): Map<String, Source> = mapOf(
+        LyricsSourceCatalog.APPLE to Source("Apple Music", false, this@LyricsSources::paxsenix),
+        LyricsSourceCatalog.BETTER_LYRICS to Source("Better Lyrics", false, this@LyricsSources::betterLyrics),
+        LyricsSourceCatalog.BINIMUM to Source("Binimum", false, this@LyricsSources::binimum),
+        LyricsSourceCatalog.LYRICS_PLUS to Source("LyricsPlus", false, this@LyricsSources::lyricsPlus),
+        LyricsSourceCatalog.LRCLIB to Source("LRCLIB", true, this@LyricsSources::lrclib),
+    )
 
     // ---- Better Lyrics ----------------------------------------------------------------
 
@@ -360,15 +360,6 @@ internal class LyricsSources(context: Context) {
 
         /** True when the source masked words, e.g. "f***" or "****". */
         fun censored(l: Lyrics): Boolean = l.lines.any { CENSOR.containsMatchIn(it.text) }
-
-        /** Uncensored lyrics beat censored ones; within each group the timing quality decides. */
-        fun score(l: Lyrics, avoidCensored: Boolean): Int = rank(l) + if (avoidCensored && censored(l)) 0 else 10
-
-        fun rank(l: Lyrics): Int = when {
-            l.wordSynced -> 3
-            l.synced || l.instrumental -> 2
-            else -> 1
-        }
 
         private fun JSONObject.optStringOrNull(name: String): String? =
             if (isNull(name)) null else optString(name, "").takeIf { it.isNotBlank() }

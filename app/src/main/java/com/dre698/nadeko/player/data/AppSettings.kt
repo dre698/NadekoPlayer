@@ -91,6 +91,17 @@ class AppSettings(context: Context) {
     val fetchOnline = BoolPref(prefs, "fetch_online", true)
     val preferTtml = BoolPref(prefs, "prefer_ttml", true)
     val avoidCensored = BoolPref(prefs, "avoid_censored", false)
+
+    /**
+     * Try-order of lyrics sources, first match wins; ids match
+     * `com.dre698.nadeko.player.lyrics.LyricsSourceCatalog` ("local", "apple", "better_lyrics",
+     * "binimum", "lyricsplus", "lrclib"). Unknown or missing ids are normalized against that
+     * catalog before use, so this default only needs to match it loosely.
+     */
+    val lyricsSourceOrder = StringListPref(
+        prefs, "lyrics_source_order",
+        listOf("local", "apple", "better_lyrics", "binimum", "lyricsplus", "lrclib"),
+    )
     val showTranslation = BoolPref(prefs, "show_translation", true)
     val showRomanization = BoolPref(prefs, "show_romanization", true)
     val onlineRomanization = BoolPref(prefs, "online_romanization", true)
