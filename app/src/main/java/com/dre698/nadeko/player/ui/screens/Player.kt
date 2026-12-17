@@ -4,6 +4,14 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -274,10 +282,6 @@ fun FullPlayer(
     )
     val lyricsScale by animateFloatAsState(if (immersive) 1.2f else 1f, spring(stiffness = Spring.StiffnessLow), label = "lyricsScale")
 
-    val dragX = remember { Animatable(0f) }
-    val swipeThreshold = with(LocalDensity.current) { 80.dp.toPx() }
-    val artDrag = rememberDraggableState { d -> scope.launch { dragX.snapTo(dragX.value + d) } }
-
     Box(
         modifier
             .fillMaxSize()
@@ -301,12 +305,27 @@ fun FullPlayer(
             }
     ) {
         CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer, LocalLyricsThrottle provides showLyricsMenu) {
-        if (showLyrics) {
+        AnimatedContent(
+            targetState = showLyrics,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                if (targetState) {
+                    (slideInVertically(slide) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished)
+                        .apply { targetContentZIndex = 1f }
+                } else {
+                    (EnterTransition.None togetherWith slideOutVertically(slide) { it })
+                        .apply { targetContentZIndex = -1f }
+                }
+            },
+            label = "lyricsSlide",
+        ) { lyricsOpen ->
+        if (lyricsOpen) {
             // Lyrics fill the screen and fade out as they pass behind the title pill and the controls.
             var topPx by remember { mutableIntStateOf(0) }
             var bottomPx by remember { mutableIntStateOf(0) }
             val s = song
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(scheme.primaryContainer)) {
                 if (s != null) {
                     Box(Modifier.fillMaxSize().edgeFade({ topPx }, { bottomPx }).padding(horizontal = 24.dp)) {
                         LyricsBlock(s, playing, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
@@ -376,51 +395,29 @@ fun FullPlayer(
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                     val s = song
                     if (s != null) {
-                        val artShape = RoundedCornerShape(artCorner)
-                        SongArt(
-                            s,
-                            Modifier
-                                .aspectRatio(1f)
-                                .graphicsLayer {
-                                    translationX = dragX.value
-                                    rotationZ = dragX.value / 80f
-                                    scaleX = artScale
-                                    scaleY = artScale
-                                }
-                                .draggable(
-                                    state = artDrag,
-                                    orientation = Orientation.Horizontal,
-                                    onDragStopped = { v ->
-                                        val dx = dragX.value
-                                        if (dx < -swipeThreshold || v < -1800f) controller.next()
-                                        else if (dx > swipeThreshold || v > 1800f) controller.skipPrevious()
-                                        scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
-                                    },
-                                )
-                                .shadow(elevation = 16.dp, shape = artShape, clip = false),
-                            artShape,
-                            px = 800,
-                        )
+                        ArtCarousel(s, artCorner, artScale)
                     }
                 }
 
-                val artists = song?.artists.orEmpty()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(song?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            artists.joinToString(", "),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (artists.size > 1) showArtists = true
-                                    else artists.firstOrNull()?.let(onOpenArtist)
-                                },
-                        )
+                    SongSwitcher(song, Modifier.weight(1f).padding(end = 12.dp)) { shown ->
+                        val names = shown?.artists.orEmpty()
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(shown?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                names.joinToString(", "),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (names.size > 1) showArtists = true
+                                        else names.firstOrNull()?.let(onOpenArtist)
+                                    },
+                            )
+                        }
                     }
                     MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary) {
                         Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
@@ -489,6 +486,7 @@ fun FullPlayer(
                     }
                 }
             }
+        }
         }
 
         }
