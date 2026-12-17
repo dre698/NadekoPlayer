@@ -2,6 +2,7 @@ package com.dre698.nadeko.player
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.MediaRepository
@@ -15,6 +16,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -57,6 +60,24 @@ class NadekoApp : Application() {
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { history.record(it) }
+        }
+        // Time listened: counted every couple of seconds while playing, and saved when playback pauses.
+        scope.launch {
+            controller.isPlaying.collectLatest { playing ->
+                if (!playing) return@collectLatest
+                var last = SystemClock.elapsedRealtime()
+                try {
+                    while (true) {
+                        delay(2_000)
+                        val now = SystemClock.elapsedRealtime()
+                        controller.currentSong.value?.let { history.addListened(it.id, now - last) }
+                        last = now
+                    }
+                } finally {
+                    controller.currentSong.value?.let { history.addListened(it.id, SystemClock.elapsedRealtime() - last) }
+                    history.flush()
+                }
+            }
         }
 
         I18n.lang = settings.language.flow.value

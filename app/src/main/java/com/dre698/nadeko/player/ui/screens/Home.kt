@@ -93,6 +93,7 @@ fun HomeTab(
             .take(DAILY_SIZE)
     }
     val totalPlays = plays.sumOf { it.count }
+    val totalMs = remember(plays, byId) { plays.sumOf { it.ms + (byId[it.id]?.durationMs ?: 0L) * it.base } }
     val topArtist = remember(plays, byId) {
         val weight = HashMap<String, Int>()
         for (p in plays) {
@@ -191,7 +192,7 @@ fun HomeTab(
             }
 
             if (plays.isNotEmpty()) {
-                item(key = "stats") { StatsCard(totalPlays, plays.size, streak, topArtist, onOpenStats) }
+                item(key = "stats") { StatsCard(totalPlays, totalMs, streak, topArtist, onOpenStats) }
             }
         }
     }
@@ -258,7 +259,7 @@ private fun RecentCard(song: Song, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatsCard(plays: Int, songs: Int, streak: Int, topArtist: String?, onClick: () -> Unit) {
+private fun StatsCard(plays: Int, listenedMs: Long, streak: Int, topArtist: String?, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -269,7 +270,7 @@ private fun StatsCard(plays: Int, songs: Int, streak: Int, topArtist: String?, o
             Text(tr("Listening stats"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth()) {
                 Stat("$plays", tr("Plays"), Modifier.weight(1f))
-                Stat("$songs", tr("Songs"), Modifier.weight(1f))
+                Stat(formatListened(listenedMs), tr("Listening time"), Modifier.weight(1f))
                 Stat("$streak", tr("Day streak"), Modifier.weight(1f))
             }
             if (topArtist != null) {

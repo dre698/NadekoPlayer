@@ -45,51 +45,64 @@ import java.util.Locale
 
 private const val TOP_COUNT = 5
 
-private class Ranked(val title: String, val subtitle: String?, val plays: Int, val songs: List<Song>)
+private class Ranked(val title: String, val subtitle: String?, val plays: Int, val ms: Long, val songs: List<Song>)
 
-/** Detailed play statistics. YouTube songs count like files: both are recorded in the same history. */
+private class Acc(var plays: Int = 0, var ms: Long = 0L, val songs: MutableList<Song> = mutableListOf())
+
+/**
+ * Detailed listening statistics. YouTube songs count like files: both are recorded in the same history.
+ * Time is what was actually played; plays from before time tracking are estimated from the song's length.
+ */
 @Composable
 fun StatsScreen(songs: List<Song>, currentId: Long?, actions: LibraryActions, bottomPadding: Dp, onBack: () -> Unit) {
     val app = LocalContext.current.nadeko
     val plays by app.history.plays.collectAsStateWithLifecycle()
     val streak by app.history.streak.collectAsStateWithLifecycle()
     val daily by app.history.daily.collectAsStateWithLifecycle()
+    val dailyMs by app.history.dailyMs.collectAsStateWithLifecycle()
 
     val remote = remember(plays) { app.yt.remote.all() }
     val byId = remember(songs, remote) { (songs + remote).associateBy { it.id } }
-    val known = remember(plays, byId) { plays.mapNotNull { p -> byId[p.id]?.let { it to p.count } } }
+    // Song, plays and listening time.
+    val known = remember(plays, byId) {
+        plays.mapNotNull { p -> byId[p.id]?.let { Triple(it, p.count, p.ms + it.durationMs * p.base) } }
+    }
 
     val totalPlays = plays.sumOf { it.count }
-    val listenedMs = remember(known) { known.sumOf { (s, c) -> s.durationMs * c } }
+    val totalMs = remember(plays, byId) { plays.sumOf { it.ms + (byId[it.id]?.durationMs ?: 0L) * it.base } }
     val activeDays = remember(plays) { app.history.activeDays() }
 
     val topSongs = remember(known) {
-        known.sortedByDescending { it.second }.take(TOP_COUNT).map { (s, c) -> Ranked(s.title, s.artist, c, listOf(s)) }
+        known.sortedByDescending { it.third }.take(TOP_COUNT).map { (s, c, ms) -> Ranked(s.title, s.artist, c, ms, listOf(s)) }
     }
     val topArtists = remember(known) {
-        val map = LinkedHashMap<String, Pair<Int, MutableList<Song>>>()
-        for ((s, c) in known) {
+        val map = LinkedHashMap<String, Acc>()
+        for ((s, c, ms) in known) {
             val name = s.artists.firstOrNull() ?: continue
-            val e = map.getOrPut(name) { 0 to mutableListOf() }
-            map[name] = (e.first + c) to e.second.also { it += s }
+            val a = map.getOrPut(name) { Acc() }
+            a.plays += c
+            a.ms += ms
+            a.songs += s
         }
-        map.entries.sortedByDescending { it.value.first }.take(TOP_COUNT).map { Ranked(it.key, null, it.value.first, it.value.second) }
+        map.entries.sortedByDescending { it.value.ms }.take(TOP_COUNT).map { Ranked(it.key, null, it.value.plays, it.value.ms, it.value.songs) }
     }
     val topAlbums = remember(known) {
-        val map = LinkedHashMap<String, Pair<Int, MutableList<Song>>>()
-        for ((s, c) in known) {
+        val map = LinkedHashMap<String, Acc>()
+        for ((s, c, ms) in known) {
             if (s.album.isBlank()) continue
-            val e = map.getOrPut(s.album) { 0 to mutableListOf() }
-            map[s.album] = (e.first + c) to e.second.also { it += s }
+            val a = map.getOrPut(s.album) { Acc() }
+            a.plays += c
+            a.ms += ms
+            a.songs += s
         }
-        map.entries.sortedByDescending { it.value.first }.take(TOP_COUNT)
-            .map { Ranked(it.key, it.value.second.first().artist, it.value.first, it.value.second) }
+        map.entries.sortedByDescending { it.value.ms }.take(TOP_COUNT)
+            .map { Ranked(it.key, it.value.songs.first().artist, it.value.plays, it.value.ms, it.value.songs) }
     }
 
     val today = remember(plays) { app.history.today() }
-    val week = (today - 6..today).map { it to (daily[it] ?: 0) }
-    val inWeek = week.sumOf { it.second }
-    val inMonth = (today - 29..today).sumOf { daily[it] ?: 0 }
+    val week = (today - 6..today).map { Triple(it, daily[it] ?: 0, dailyMs[it] ?: 0L) }
+    fun playsIn(days: Int) = (today - days + 1..today).sumOf { daily[it] ?: 0 }
+    fun timeIn(days: Int) = (today - days + 1..today).sumOf { dailyMs[it] ?: 0L }
 
     CollapsingPage(tr("Listening stats"), onBack) {
         LazyColumn(
@@ -101,7 +114,7 @@ fun StatsScreen(songs: List<Song>, currentId: Long?, actions: LibraryActions, bo
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatTile("$totalPlays", tr("Plays"), Modifier.weight(1f))
-                        StatTile(formatListened(listenedMs), tr("Listening time"), Modifier.weight(1f))
+                        StatTile(formatListened(totalMs), tr("Listening time"), Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatTile("${plays.size}", tr("Songs"), Modifier.weight(1f))
@@ -112,16 +125,15 @@ fun StatsScreen(songs: List<Song>, currentId: Long?, actions: LibraryActions, bo
             }
             item(key = "periods") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("${daily[today] ?: 0}", tr("Today"), Modifier.weight(1f))
-                    StatTile("$inWeek", tr("7 days"), Modifier.weight(1f))
-                    StatTile("$inMonth", tr("30 days"), Modifier.weight(1f))
+                    for ((label, days) in listOf("Today" to 1, "7 days" to 7, "30 days" to 30)) {
+                        StatTile(formatListened(timeIn(days)), tr(label), Modifier.weight(1f), detail = "${playsIn(days)} ${tr("plays")}")
+                    }
                 }
             }
             item(key = "chart") { WeekChart(week) }
             if (topSongs.isNotEmpty()) item(key = "songs") {
                 RankedCard(tr("Top songs"), topSongs, leading = { r -> SongArt(r.songs.first(), Modifier.size(48.dp), RoundedCornerShape(12.dp)) }) { i ->
-                    val list = topSongs.map { it.songs.first() }
-                    actions.onPlay(list, i)
+                    actions.onPlay(topSongs.map { it.songs.first() }, i)
                 }
             }
             if (topArtists.isNotEmpty()) item(key = "artists") {
@@ -136,7 +148,7 @@ fun StatsScreen(songs: List<Song>, currentId: Long?, actions: LibraryActions, bo
             }
             item(key = "note") {
                 Text(
-                    tr("Per-day counts start from this update; time is estimated from song length."),
+                    tr("Time counts while music plays; earlier plays are estimated from song length."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 8.dp),
@@ -146,7 +158,8 @@ fun StatsScreen(songs: List<Song>, currentId: Long?, actions: LibraryActions, bo
     }
 }
 
-private fun formatListened(ms: Long): String {
+/** "2h 5m", or "5m" under an hour. */
+internal fun formatListened(ms: Long): String {
     val minutes = ms / 60_000L
     val h = minutes / 60
     val m = minutes % 60
@@ -154,32 +167,41 @@ private fun formatListened(ms: Long): String {
 }
 
 @Composable
-private fun StatTile(value: String, label: String, modifier: Modifier) {
+private fun StatTile(value: String, label: String, modifier: Modifier, detail: String? = null) {
     Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
         }
     }
 }
 
-/** Plays on each of the last seven days; the bar for today is the accent color. */
+/** Time listened on each of the last seven days; the bar for today is the accent color. */
 @Composable
-private fun WeekChart(week: List<Pair<Long, Int>>) {
-    val peak = (week.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+private fun WeekChart(week: List<Triple<Long, Int, Long>>) {
+    val peak = (week.maxOfOrNull { it.third } ?: 0L).coerceAtLeast(1L)
     val scheme = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = scheme.surfaceContainerHigh) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr("Last 7 days"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                week.forEachIndexed { index, (_, count) ->
+                week.forEachIndexed { index, (_, _, ms) ->
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                        Text("$count", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                        Text(
+                            if (ms > 0) formatListened(ms) else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                        )
                         Spacer(Modifier.height(4.dp))
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .height((84.dp * count / peak).coerceAtLeast(4.dp))
+                                .height((84.dp * (ms.toFloat() / peak)).coerceAtLeast(4.dp))
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (index == week.lastIndex) scheme.primary else scheme.secondaryContainer),
                         )
@@ -187,7 +209,7 @@ private fun WeekChart(week: List<Pair<Long, Int>>) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                week.forEach { (day, _) ->
+                week.forEach { (day, _, _) ->
                     val name = LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
                     Text(
                         name,
@@ -227,7 +249,10 @@ private fun RankedCard(title: String, items: List<Ranked>, leading: @Composable 
                             Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text("${item.plays} ${tr("plays")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatListened(item.ms), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text("${item.plays} ${tr("plays")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

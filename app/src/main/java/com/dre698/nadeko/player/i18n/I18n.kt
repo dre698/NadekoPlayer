@@ -87,6 +87,7 @@ object I18n {
         "Top artists" to "Artis teratas",
         "Top albums" to "Album teratas",
         "plays" to "putaran",
+        "Time counts while music plays; earlier plays are estimated from song length." to "Waktu dihitung saat musik diputar; putaran sebelumnya diperkirakan dari panjang lagu.",
         "Per-day counts start from this update; time is estimated from song length." to "Hitungan per hari dimulai dari pembaruan ini; waktu diperkirakan dari panjang lagu.",
         "Top artist" to "Artis teratas",
         "Nothing to play yet" to "Belum ada yang bisa diputar",
