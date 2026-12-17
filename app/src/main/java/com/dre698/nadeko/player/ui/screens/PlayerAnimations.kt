@@ -84,7 +84,8 @@ internal fun ArtCarousel(
     HorizontalPager(
         state = pager,
         modifier = modifier.fillMaxSize().bleed(24.dp),
-        contentPadding = PaddingValues(horizontal = 32.dp),
+        // Same side padding as the rest of the player, so the cover lines up with it.
+        contentPadding = PaddingValues(horizontal = 24.dp),
         pageSpacing = 10.dp,
         key = { queue.getOrNull(it)?.window ?: -1 },
     ) { page ->
@@ -95,10 +96,13 @@ internal fun ArtCarousel(
                 Modifier
                     .aspectRatio(1f)
                     .graphicsLayer {
-                        val away = abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-                        val size = scale + (0.84f - scale) * away
-                        scaleX = size
-                        scaleY = size
+                        val offset = (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                        val away = abs(offset)
+                        val zoom = scale + (0.84f - scale) * away
+                        scaleX = zoom
+                        scaleY = zoom
+                        // A shrunk neighbor is pulled toward the middle so its edge still peeks in.
+                        translationX = offset * size.width * (1f - zoom) / 2f
                         alpha = 1f - 0.4f * away
                     }
                     .shadow(elevation = 16.dp, shape = shape, clip = false),
