@@ -353,6 +353,21 @@ private fun LyricLineItem(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
             }
+            // Same split for a translation written as "main (ad-lib)".
+            val trSplit = if (bg != null && !line.translation.isNullOrBlank()) AD_LIB_ROMAN.find(line.translation) else null
+            val mainTr = trSplit?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val bgTr = if (mainTr != null) trSplit?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() } else null
+            val lineTr = if (bgTr != null) mainTr else line.translation
+            if (showTranslation && !lineTr.isNullOrBlank()) {
+                Text(
+                    text = lineTr,
+                    color = color.copy(alpha = color.alpha * 0.6f),
+                    fontSize = 20.sp * textScale,
+                    lineHeight = 26.sp * textScale,
+                    textAlign = effectiveAlign,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                )
+            }
             // An ad-lib can keep singing after the main line is done, so it stays on screen
             // until its own last word ends (like Apple Music), not just while the line is active.
             val bgEnd = bg?.words?.lastOrNull()?.end
@@ -412,18 +427,18 @@ private fun LyricLineItem(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    if (showTranslation && bgTr != null) {
+                        Text(
+                            text = bgTr,
+                            color = color.copy(alpha = color.alpha * 0.5f),
+                            fontSize = 16.sp * textScale,
+                            lineHeight = 22.sp * textScale,
+                            textAlign = effectiveAlign,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                   }
                 }
-            }
-            if (showTranslation && !line.translation.isNullOrBlank()) {
-                Text(
-                    text = line.translation,
-                    color = color.copy(alpha = color.alpha * 0.6f),
-                    fontSize = 20.sp * textScale,
-                    lineHeight = 26.sp * textScale,
-                    textAlign = effectiveAlign,
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                )
             }
         }
     }
