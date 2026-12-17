@@ -20,6 +20,8 @@ data class LyricLine(
 ) {
     /** End of the last word, or -1 when the line has no word timing. */
     val end: Long get() = words?.lastOrNull()?.end ?: -1L
+    /** When every voice of the line is done, ad-libs included; -1 without word timing. */
+    val sungUntil: Long get() = maxOf(end, background?.end ?: -1L)
     val isInterlude: Boolean get() = text.isEmpty()
 }
 
@@ -64,7 +66,7 @@ class Lyrics(
         val start = lines[last].time
         return (maxOf(0, last - OVERLAP_LOOKBACK)..last).filter { i ->
             val l = lines[i]
-            i == last || (!l.isInterlude && (l.end > ms || l.time == start))
+            i == last || (!l.isInterlude && (l.sungUntil > ms || l.time == start))
         }
     }
 
@@ -103,7 +105,7 @@ class Lyrics(
                     }
                 }
                 out += l
-                sungUntil = maxOf(sungUntil, l.end)
+                sungUntil = maxOf(sungUntil, l.sungUntil)
             }
             if (out.isEmpty()) return null
             // "TTML" is only the file format; say so when it has no per-word timing.
