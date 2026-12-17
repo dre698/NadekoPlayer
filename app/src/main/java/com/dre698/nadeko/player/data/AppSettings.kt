@@ -90,7 +90,7 @@ class AppSettings(context: Context) {
 
     val fetchOnline = BoolPref(prefs, "fetch_online", true)
     val preferTtml = BoolPref(prefs, "prefer_ttml", true)
-    val avoidCensored = BoolPref(prefs, "avoid_censored", true)
+    val avoidCensored = BoolPref(prefs, "avoid_censored", false)
     val showTranslation = BoolPref(prefs, "show_translation", true)
     val showRomanization = BoolPref(prefs, "show_romanization", true)
     val onlineRomanization = BoolPref(prefs, "online_romanization", true)

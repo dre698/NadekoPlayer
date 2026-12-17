@@ -73,7 +73,7 @@ internal class LyricsSources(context: Context) {
     @Volatile private var appleToken: String? = null
 
     /** Set from the "Avoid censored lyrics" setting before each lookup. */
-    @Volatile var avoidCensored: Boolean = true
+    @Volatile var avoidCensored: Boolean = false
     private val tokenLock = Any()
 
     fun all(includeTtml: Boolean): List<Source> = buildList {
