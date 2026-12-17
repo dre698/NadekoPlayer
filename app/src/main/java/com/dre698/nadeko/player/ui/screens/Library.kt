@@ -255,77 +255,78 @@ fun SongsTab(
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
     }
-    SongList(
-        songs = filtered,
-        currentId = currentId,
-        isPlaying = isPlaying,
-        actions = actions,
-        bottomPadding = bottomPadding,
-        label = Sorts.songLabeler(sort.key),
-        header = {
-            Column {
-                if (searching) {
-                    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                            placeholder = { Text("${tr("Search")} ${songs.size} ${tr("songs")}") },
-                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
+    Column(Modifier.fillMaxSize()) {
+        Column {
+            if (searching) {
+                LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                        placeholder = { Text("${tr("Search")} ${songs.size} ${tr("songs")}") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                    )
+                    IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
+                        query = ""
+                        searching = false
+                        focusManager.clearFocus()
+                    }) { Icon(Icons.Rounded.Close, tr("Close search")) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
+                        Text(tr("Songs"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${songs.size} ${tr("songs")}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        IconButton(shapes = IconButtonDefaults.shapes(), onClick = {
-                            query = ""
-                            searching = false
-                            focusManager.clearFocus()
-                        }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(start = 20.dp, top = 16.dp, bottom = 12.dp)) {
-                            Text(tr("Songs"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${songs.size} ${tr("songs")}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        SortButton(Sorts.songs, sort, onSort)
-                        Spacer(Modifier.width(8.dp))
-                        FilledTonalIconButton(shapes = IconButtonDefaults.shapes(), onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.Search, tr("Search"))
-                        }
+                    SortButton(Sorts.songs, sort, onSort)
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalIconButton(shapes = IconButtonDefaults.shapes(), onClick = { searching = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Search, tr("Search"))
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(shapes = ButtonDefaults.shapes(),
-                        onClick = { actions.onPlay(filtered, 0) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        enabled = filtered.isNotEmpty(),
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Play all"), maxLines = 1)
-                    }
-                    FilledTonalButton(shapes = ButtonDefaults.shapes(),
-                        onClick = { actions.onShuffle(filtered) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                        enabled = filtered.isNotEmpty(),
-                    ) {
-                        Icon(Icons.Rounded.Shuffle, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Shuffle all"), maxLines = 1)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
             }
-        },
-    )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(shapes = ButtonDefaults.shapes(),
+                    onClick = { actions.onPlay(filtered, 0) },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    enabled = filtered.isNotEmpty(),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Play all"), maxLines = 1)
+                }
+                FilledTonalButton(shapes = ButtonDefaults.shapes(),
+                    onClick = { actions.onShuffle(filtered) },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    enabled = filtered.isNotEmpty(),
+                ) {
+                    Icon(Icons.Rounded.Shuffle, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Shuffle all"), maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        SongList(
+            songs = filtered,
+            currentId = currentId,
+            isPlaying = isPlaying,
+            actions = actions,
+            bottomPadding = bottomPadding,
+            modifier = Modifier.weight(1f),
+            label = Sorts.songLabeler(sort.key),
+        )
+    }
 }
 
 @Composable
