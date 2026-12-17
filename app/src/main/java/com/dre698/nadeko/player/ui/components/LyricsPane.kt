@@ -337,6 +337,22 @@ private fun LyricLineItem(
                     ),
             )
             val bg = line.background
+            // A reading of the form "main (ad-lib)" is split: the main part sits under the line, the
+            // ad-lib part under the ad-lib, and shows up with it.
+            val romanSplit = if (bg != null && !line.romanization.isNullOrBlank()) AD_LIB_ROMAN.find(line.romanization) else null
+            val mainRoman = romanSplit?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val bgRoman = if (mainRoman != null) romanSplit?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() } else null
+            val lineRoman = if (bgRoman != null) mainRoman else line.romanization
+            if (showRomanization && !lineRoman.isNullOrBlank()) {
+                Text(
+                    text = lineRoman,
+                    color = color.copy(alpha = color.alpha * 0.85f),
+                    fontSize = 20.sp * textScale,
+                    lineHeight = 26.sp * textScale,
+                    textAlign = effectiveAlign,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+            }
             // An ad-lib can keep singing after the main line is done, so it stays on screen
             // until its own last word ends (like Apple Music), not just while the line is active.
             val bgEnd = bg?.words?.lastOrNull()?.end
@@ -356,6 +372,7 @@ private fun LyricLineItem(
                     enter = fadeIn(tween(260)) + scaleIn(tween(260), initialScale = 0.85f, transformOrigin = TransformOrigin(originX, 0.5f)),
                     exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.85f, transformOrigin = TransformOrigin(originX, 0.5f)),
                 ) {
+                  Column {
                     Text(
                         text = bg.text,
                         color = if (bgOverlay) Color.Transparent else color.copy(alpha = color.alpha * 0.7f),
@@ -385,22 +402,18 @@ private fun LyricLineItem(
                                 } else Modifier
                             ),
                     )
+                    if (showRomanization && bgRoman != null) {
+                        Text(
+                            text = bgRoman,
+                            color = color.copy(alpha = color.alpha * 0.6f),
+                            fontSize = 16.sp * textScale,
+                            lineHeight = 22.sp * textScale,
+                            textAlign = effectiveAlign,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                  }
                 }
-            }
-            if (showRomanization && !line.romanization.isNullOrBlank()) {
-                // The ad-lib's reading ("main (ad-lib)") only appears while the ad-lib itself is on screen.
-                val roman = line.romanization.let { r ->
-                    val m = if (bg != null && !adlibVisible) AD_LIB_ROMAN.find(r) else null
-                    m?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: r
-                }
-                Text(
-                    text = roman,
-                    color = color.copy(alpha = color.alpha * 0.85f),
-                    fontSize = 20.sp * textScale,
-                    lineHeight = 26.sp * textScale,
-                    textAlign = effectiveAlign,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
             }
             if (showTranslation && !line.translation.isNullOrBlank()) {
                 Text(
