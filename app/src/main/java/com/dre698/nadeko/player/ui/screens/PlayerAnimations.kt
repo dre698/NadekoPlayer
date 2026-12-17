@@ -49,7 +49,9 @@ internal fun ArtCarousel(
     scale: Float,
     modifier: Modifier = Modifier,
 ) {
-    val controller = LocalContext.current.nadeko.controller
+    val app = LocalContext.current.nadeko
+    val controller = app.controller
+    val peek by app.settings.coverCarousel.flow.collectAsStateWithLifecycle()
     val entries by controller.queueOrder.collectAsStateWithLifecycle()
     val index by controller.queueIndex.collectAsStateWithLifecycle()
     val current = entries.indexOfFirst { it.window == index }
@@ -86,7 +88,8 @@ internal fun ArtCarousel(
         modifier = modifier.fillMaxSize().bleed(24.dp),
         // Same side padding as the rest of the player, so the cover lines up with it.
         contentPadding = PaddingValues(horizontal = 24.dp),
-        pageSpacing = 10.dp,
+        // Without previews the neighbors sit just past the screen edges; swiping still works.
+        pageSpacing = if (peek) 10.dp else 24.dp,
         key = { queue.getOrNull(it)?.window ?: -1 },
     ) { page ->
         val shape = RoundedCornerShape(corner)
@@ -98,12 +101,12 @@ internal fun ArtCarousel(
                     .graphicsLayer {
                         val offset = (pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
                         val away = abs(offset)
-                        val zoom = scale + (0.84f - scale) * away
+                        val zoom = if (peek) scale + (0.84f - scale) * away else scale
                         scaleX = zoom
                         scaleY = zoom
                         // A shrunk neighbor is pulled toward the middle so its edge still peeks in.
-                        translationX = offset * size.width * (1f - zoom) / 2f
-                        alpha = 1f - 0.4f * away
+                        if (peek) translationX = offset * size.width * (1f - zoom) / 2f
+                        alpha = if (peek) 1f - 0.4f * away else 1f
                     }
                     .shadow(elevation = 16.dp, shape = shape, clip = false),
                 shape,

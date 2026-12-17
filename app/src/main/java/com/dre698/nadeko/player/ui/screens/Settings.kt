@@ -112,6 +112,7 @@ fun SettingsScreen(bottomPadding: Dp, onOpenArtistSeparators: () -> Unit) {
         }
 
         Section(tr("Player")) {
+            SwitchRow(tr("Cover carousel"), tr("Show the previous and next covers beside the current one"), settings.coverCarousel)
             SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics)
             val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {

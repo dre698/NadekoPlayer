@@ -74,6 +74,7 @@ class AppSettings(context: Context) {
 
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val albumTheme = BoolPref(prefs, "album_theme", true)
+    val coverCarousel = BoolPref(prefs, "cover_carousel", true)
 
     /** Palette style of the cover colors: tonal_spot, vibrant, expressive or fruit_salad. */
     val albumPalette = StringPref(prefs, "album_palette", "tonal_spot")

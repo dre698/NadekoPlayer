@@ -70,6 +70,8 @@ object I18n {
         "Album colors in player" to "Warna album di pemutar",
         "Tint the player with colors from the cover" to "Warnai pemutar dengan warna dari sampul",
         "Player" to "Pemutar",
+        "Cover carousel" to "Carousel sampul",
+        "Show the previous and next covers beside the current one" to "Tampilkan sampul sebelum dan berikutnya di samping sampul saat ini",
         "Immersive lyrics" to "Lirik imersif",
         "Hide the controls while lyrics are open and idle" to "Sembunyikan kontrol saat lirik terbuka dan tidak disentuh",
         "Immersive delay" to "Jeda imersif",
