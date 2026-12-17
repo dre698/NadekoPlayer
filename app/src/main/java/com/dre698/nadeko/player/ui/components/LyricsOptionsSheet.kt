@@ -1,6 +1,14 @@
 package com.dre698.nadeko.player.ui.components
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
@@ -90,12 +98,13 @@ fun LyricsOptionsSheet(
     val immersiveEnabled by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
     val size by settings.lyricsSize.flow.collectAsStateWithLifecycle()
 
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) {
-            app.lyrics.export(song, uri) { ok ->
-                Toast.makeText(context, if (ok) tr("Lyrics exported") else tr("Export failed"), Toast.LENGTH_SHORT).show()
-            }
+    fun exportNow() {
+        app.lyrics.exportAuto(song) { path ->
+            Toast.makeText(context, if (path != null) "${tr("Lyrics exported")}: $path" else tr("Export failed"), Toast.LENGTH_LONG).show()
         }
+    }
+    val legacyWritePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) exportNow() else Toast.makeText(context, tr("Allow storage access to export lyrics"), Toast.LENGTH_LONG).show()
     }
 
     PredictiveBottomSheet(onDismiss = onDismiss) {
@@ -262,13 +271,25 @@ fun LyricsOptionsSheet(
                         }
                     },
                     { shape ->
-                        ActionItem(shape, Icons.Rounded.IosShare, tr("Export as file"), tr("Write the lyrics as .ttml or .lrc")) {
+                        ActionItem(shape, Icons.Rounded.IosShare, tr("Export as file"), tr("Next to the song, or in Music/Nadeko Player/Saved Lyrics for streams")) {
                             scope.launch {
                                 val ext = app.lyrics.rawExtension(song)
                                 if (ext == null) {
                                     Toast.makeText(context, tr("Nothing to export"), Toast.LENGTH_SHORT).show()
                                 } else {
-                                    exporter.launch("${song.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")}.$ext")
+                                    when {
+                                        Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() -> {
+                                            Toast.makeText(context, tr("Allow all files access to export lyrics"), Toast.LENGTH_LONG).show()
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                        Build.VERSION.SDK_INT <= 29 &&
+                                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED ->
+                                            legacyWritePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                        else -> exportNow()
+                                    }
                                 }
                             }
                         }

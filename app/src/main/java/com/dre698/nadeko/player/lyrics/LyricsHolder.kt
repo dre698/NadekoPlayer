@@ -87,6 +87,11 @@ class LyricsHolder(context: Context, private val scope: CoroutineScope, private 
 
     suspend fun rawExtension(song: Song): String? = repo.raw(song)?.first
 
+    /** Exports next to the song (or into Saved Lyrics for streams); [onDone] gets the file path, null on failure. */
+    fun exportAuto(song: Song, onDone: (String?) -> Unit) {
+        scope.launch { onDone(repo.exportAuto(song)?.path) }
+    }
+
     fun export(song: Song, uri: Uri, onDone: (Boolean) -> Unit) {
         scope.launch { onDone(repo.exportTo(song, uri)) }
     }

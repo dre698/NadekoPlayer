@@ -2,6 +2,7 @@ package com.dre698.nadeko.player.lyrics
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import android.os.SystemClock
 import com.dre698.nadeko.player.data.AppSettings
 import com.dre698.nadeko.player.data.Song
@@ -140,6 +141,30 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         runCatching {
             context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
         }.getOrDefault(false)
+    }
+
+    /**
+     * Writes the lyrics currently backing [song] as a .ttml/.lrc/.txt file: next to the song file
+     * with the same name for local songs, or into Music/Nadeko Player/Saved Lyrics for streamed
+     * ones. Returns the written file, or null when there is nothing to export or writing failed.
+     */
+    suspend fun exportAuto(song: Song): File? = withContext(Dispatchers.IO) {
+        val (ext, text) = raw(song) ?: return@withContext null
+        val target = exportTarget(song, ext)
+        runCatching {
+            target.parentFile?.mkdirs()
+            target.writeText(text)
+            target
+        }.getOrNull()
+    }
+
+    private fun exportTarget(song: Song, ext: String): File {
+        val path = song.path
+        if (song.videoId == null && path != null) return File(path.substringBeforeLast('.', path) + ".$ext")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Nadeko Player/Saved Lyrics")
+        val artist = song.artist.trim().takeUnless { it.isEmpty() || it == "Unknown artist" }
+        val name = (if (artist != null) "$artist - ${song.title}" else song.title).replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        return File(dir, "$name.$ext")
     }
 
     // ---- romanization ------------------------------------------------------------------
