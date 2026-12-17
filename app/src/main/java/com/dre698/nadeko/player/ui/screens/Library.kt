@@ -209,6 +209,7 @@ fun SongList(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
+    listModifier: Modifier = Modifier,
     onRemove: ((Song) -> Unit)? = null,
     /** Text for the scroll bar bubble of a song, or null to show its position instead. */
     label: ((Song) -> String?)? = null,
@@ -219,6 +220,7 @@ fun SongList(
         contentPadding = PaddingValues(bottom = bottomPadding),
         bottomInset = bottomPadding,
         headerItems = headerItems,
+        listModifier = listModifier,
         label = label?.let { f -> { i: Int -> songs.getOrNull(i - headerItems)?.let(f) } },
     ) {
         if (header != null) item { header() }
@@ -324,6 +326,7 @@ fun SongsTab(
             actions = actions,
             bottomPadding = bottomPadding,
             modifier = Modifier.weight(1f),
+            listModifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
             label = Sorts.songLabeler(sort.key),
         )
     }

@@ -72,11 +72,25 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 
+/** Pixel size of a list: average row height and how far it can scroll, so the handle follows the real scroll offset. */
+private class ListStats(val avg: Float, val max: Float)
+
+private fun LazyListState.stats(): ListStats? {
+    val info = layoutInfo
+    val rows = info.visibleItemsInfo
+    if (rows.isEmpty()) return null
+    val avg = rows.map { it.size }.average().toFloat().coerceAtLeast(1f)
+    val content = avg * info.totalItemsCount + info.beforeContentPadding + info.afterContentPadding
+    return ListStats(avg, (content - info.viewportSize.height).coerceAtLeast(1f))
+}
+
 /** Room kept free beside the rows for the scroll bar. */
 private val SCROLLBAR_SPACE = 16.dp
 
-private fun bubbleText(f: Float, total: Int, headerItems: Int, label: ((Int) -> String?)?): String {
-    val i = (f * (total - 1).coerceAtLeast(0)).roundToInt()
+private fun bubbleText(f: Float, total: Int, headerItems: Int, label: ((Int) -> String?)?): String =
+    bubbleAt((f * (total - 1).coerceAtLeast(0)).roundToInt(), total, headerItems, label)
+
+private fun bubbleAt(i: Int, total: Int, headerItems: Int, label: ((Int) -> String?)?): String {
     label?.invoke(i)?.let { return it }
     val items = (total - headerItems).coerceAtLeast(1)
     return "${(i - headerItems + 1).coerceIn(1, items)} / $items"
@@ -243,18 +257,18 @@ fun FastScrollLazyColumn(
     bottomInset: Dp = 0.dp,
     headerItems: Int = 0,
     label: ((Int) -> String?)? = null,
+    listModifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val progress by remember(state) {
         derivedStateOf {
-            val info = state.layoutInfo
-            val range = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
-            val size = info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1
+            val st = state.stats()
             when {
                 !state.canScrollBackward -> 0f
                 !state.canScrollForward -> 1f
-                else -> ((state.firstVisibleItemIndex + state.firstVisibleItemScrollOffset / size.toFloat()) / range).coerceIn(0f, 1f)
+                st == null -> 0f
+                else -> ((state.firstVisibleItemIndex * st.avg + state.firstVisibleItemScrollOffset) / st.max).coerceIn(0f, 1f)
             }
         }
     }
@@ -262,14 +276,24 @@ fun FastScrollLazyColumn(
         derivedStateOf { state.canScrollForward || state.canScrollBackward }
     }
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = contentPadding.withScrollbar(enabled), content = content)
+        LazyColumn(Modifier.fillMaxSize().then(listModifier), state = state, contentPadding = contentPadding.withScrollbar(enabled), content = content)
         if (enabled) ScrollThumb(
             progress = { progress },
             bottomInset = bottomInset,
-            bubble = { f -> bubbleText(f, state.layoutInfo.totalItemsCount, headerItems, label) },
+            bubble = { f ->
+                val n = state.layoutInfo.totalItemsCount
+                val st = state.stats()
+                val i = if (st == null) 0 else (f * st.max / st.avg).roundToInt().coerceIn(0, (n - 1).coerceAtLeast(0))
+                bubbleAt(i, n, headerItems, label)
+            },
             onDrag = { f ->
                 val n = state.layoutInfo.totalItemsCount
-                if (n > 0) scope.launch { state.scrollToItem((f * (n - 1)).roundToInt()) }
+                val st = state.stats()
+                if (n > 0 && st != null) scope.launch {
+                    val target = f * st.max
+                    val idx = (target / st.avg).toInt().coerceIn(0, n - 1)
+                    state.scrollToItem(idx, (target - idx * st.avg).roundToInt())
+                }
             },
         )
     }
