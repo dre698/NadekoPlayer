@@ -54,7 +54,11 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
 
     suspend fun load(song: Song, force: Boolean): LyricsUi = withContext(Dispatchers.IO) {
         if (!force) {
-            readStored(manualDir, song, "Saved file")?.let { return@withContext LyricsUi.Ready(it) }
+            // Saved lyrics short-circuit only while they rank first; lower down they join the race below.
+            val order = LyricsSourceCatalog.normalize(settings.lyricsSourceOrder.flow.value)
+            if (order.first() == LyricsSourceCatalog.SAVED) {
+                readStored(manualDir, song, "Saved file")?.let { return@withContext LyricsUi.Ready(it) }
+            }
             // A memoized previous fetch always short-circuits; it already reflects whatever the
             // priority order produced the last time this song was resolved. Reordering the
             // settings, or dropping a new sidecar file next to the song, applies on the next
@@ -62,11 +66,18 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
             readStored(cacheDir, song, null)?.let { return@withContext LyricsUi.Ready(it) }
             if (negativeFresh(song)) return@withContext LyricsUi.NotFound
             if (!settings.fetchOnline.flow.value) {
-                readSidecar(song)?.let { return@withContext LyricsUi.Ready(it) }
+                for (id in order) {
+                    val offline = when (id) {
+                        LyricsSourceCatalog.SAVED -> readStored(manualDir, song, "Saved file")
+                        LyricsSourceCatalog.LOCAL -> readSidecar(song)
+                        else -> null
+                    }
+                    if (offline != null) return@withContext LyricsUi.Ready(offline)
+                }
                 return@withContext LyricsUi.NotFound
             }
         }
-        fetchOnline(song)
+        fetchOnline(song, includeSaved = !force)
     }
 
     /** Imports a user-chosen .ttml/.lrc/.txt file and makes it the lyrics for [song]. */
@@ -79,6 +90,9 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         if (lyrics == null) return@withContext null
         deleteStored(manualDir, song)
         File(manualDir, "${song.id}.${if (isTtml) "ttml" else "lrc"}").writeText(text)
+        // Drop the older fetch so the saved file takes part in the next resolution whatever its rank.
+        deleteStored(cacheDir, song)
+        File(cacheDir, "${song.id}.none").delete()
         lyrics
     }
 
@@ -100,7 +114,8 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
 
     /** Raw file content (extension, text) currently backing [song]'s lyrics, if any. */
     suspend fun raw(song: Song): Pair<String, String>? = withContext(Dispatchers.IO) {
-        for (dir in listOf(manualDir, cacheDir)) {
+        val savedFirst = LyricsSourceCatalog.normalize(settings.lyricsSourceOrder.flow.value).first() == LyricsSourceCatalog.SAVED
+        for (dir in if (savedFirst) listOf(manualDir, cacheDir) else listOf(cacheDir, manualDir)) {
             for (ext in EXTS) {
                 val f = File(dir, "${song.id}.$ext")
                 if (f.isFile) runCatching { f.readText() }.getOrNull()?.let { return@withContext ext to it }
@@ -341,20 +356,22 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
      * providers only when [includeTtml] is on, and to the local file alone when [onlineOk] is
      * false (nothing to search online for).
      */
-    private fun raceSources(song: Song, order: List<String>, includeTtml: Boolean, onlineOk: Boolean): List<Source> {
+    private fun raceSources(song: Song, order: List<String>, includeTtml: Boolean, onlineOk: Boolean, includeSaved: Boolean): List<Source> {
         val local = Source("Local file", false) { _ -> readSidecar(song)?.let { Found(it, null, null) } }
-        val all = sources.byId() + (LyricsSourceCatalog.LOCAL to local)
+        val saved = Source("Saved file", false) { _ -> readStored(manualDir, song, "Saved file")?.let { Found(it, null, null) } }
+        val all = sources.byId() + (LyricsSourceCatalog.LOCAL to local) + (LyricsSourceCatalog.SAVED to saved)
         val ids = LyricsSourceCatalog.normalize(order)
             .filter { includeTtml || it !in LyricsSourceCatalog.TTML_IDS }
-            .filter { onlineOk || it == LyricsSourceCatalog.LOCAL }
+            .filter { includeSaved || it != LyricsSourceCatalog.SAVED }
+            .filter { onlineOk || it == LyricsSourceCatalog.LOCAL || it == LyricsSourceCatalog.SAVED }
         return ids.mapNotNull { all[it] }
     }
 
-    private suspend fun fetchOnline(song: Song): LyricsUi {
+    private suspend fun fetchOnline(song: Song, includeSaved: Boolean = true): LyricsUi {
         val q = queryFor(song)
         val avoidCensored = settings.avoidCensored.flow.value
         sources.avoidCensored = avoidCensored
-        val list = raceSources(song, settings.lyricsSourceOrder.flow.value, settings.preferTtml.flow.value, q.title.isNotEmpty())
+        val list = raceSources(song, settings.lyricsSourceOrder.flow.value, settings.preferTtml.flow.value, q.title.isNotEmpty(), includeSaved)
         if (list.isEmpty()) return LyricsUi.NotFound
         val tasks: List<Deferred<Result<Found?>>> = list.map { s -> ioScope.async { runCatching { s.run(q) } } }
         var failed = false

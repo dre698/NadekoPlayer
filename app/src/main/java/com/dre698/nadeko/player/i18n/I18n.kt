@@ -117,6 +117,8 @@ object I18n {
         "Choose which lyrics source is tried first" to "Pilih sumber lirik mana yang dicoba lebih dulu",
         "Try in this order" to "Coba sesuai urutan ini",
         "The first source with lyrics for a song is the one that's used" to "Sumber pertama yang punya lirik untuk lagu itulah yang dipakai",
+        "Saved lyrics" to "Lirik tersimpan",
+        "Lyrics you imported or kept for a song" to "Lirik yang kamu impor atau simpan untuk sebuah lagu",
         "Local file" to "File lokal",
         "A .ttml/.lrc file next to the song" to "File .ttml/.lrc di folder yang sama dengan lagu",
         "TTML, usually word-synced" to "TTML, biasanya selaras per kata",

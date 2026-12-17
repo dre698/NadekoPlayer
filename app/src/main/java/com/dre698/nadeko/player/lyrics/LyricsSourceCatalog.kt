@@ -9,6 +9,7 @@ package com.dre698.nadeko.player.lyrics
 object LyricsSourceCatalog {
     data class Entry(val id: String, val label: String, val subtitle: String)
 
+    const val SAVED = "saved"
     const val LOCAL = "local"
     const val APPLE = "apple"
     const val BETTER_LYRICS = "better_lyrics"
@@ -20,6 +21,7 @@ object LyricsSourceCatalog {
     val TTML_IDS: Set<String> = setOf(APPLE, BETTER_LYRICS, BINIMUM, LYRICS_PLUS)
 
     val ENTRIES: List<Entry> = listOf(
+        Entry(SAVED, "Saved lyrics", "Lyrics you imported or kept for a song"),
         Entry(LOCAL, "Local file", "A .ttml/.lrc file next to the song"),
         Entry(APPLE, "Apple Music", "TTML, usually word-synced"),
         Entry(BETTER_LYRICS, "Better Lyrics", "TTML, usually word-synced"),
@@ -42,6 +44,8 @@ object LyricsSourceCatalog {
      */
     fun normalize(saved: List<String>): List<String> {
         val known = saved.filter { it in IDS }.distinct()
-        return known + DEFAULT_ORDER.filter { it !in known }
+        // Saved lyrics used to always win, so an order stored before this entry existed keeps them first.
+        val withSaved = if (SAVED in known) known else listOf(SAVED) + known
+        return withSaved + DEFAULT_ORDER.filter { it !in withSaved }
     }
 }
