@@ -99,6 +99,7 @@ class LibraryActions(
     val onPlayNext: (Song) -> Unit,
     val onEnqueue: (Song) -> Unit,
     val onAddToPlaylist: (Song) -> Unit,
+    val onDownload: (Song) -> Unit = {},
 )
 
 @Composable
@@ -206,6 +207,9 @@ fun SongRow(
                 ExpressiveMenuItem(text = { Text(tr("Play next")) }, onClick = { menu = false; actions.onPlayNext(song) })
                 ExpressiveMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
                 ExpressiveMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
+                if (song.videoId != null) {
+                    ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
+                }
                 if (onRemove != null) {
                     ExpressiveMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
                 }

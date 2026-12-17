@@ -336,6 +336,7 @@ private fun MainContent() {
             onPlayNext = { app.controller.playNext(it) },
             onEnqueue = { app.controller.enqueue(it) },
             onAddToPlaylist = { addTarget = it },
+            onDownload = { app.downloads.enqueue(it) },
         )
     }
 

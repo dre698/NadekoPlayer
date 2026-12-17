@@ -12,7 +12,11 @@ internal fun folderOf(path: String?): String? = path?.substringBeforeLast('/', "
 
 internal fun isInside(folder: String, parent: String): Boolean = folder == parent || folder.startsWith("$parent/")
 
-class MediaRepository(private val context: Context, private val settings: AppSettings) {
+class MediaRepository(
+    private val context: Context,
+    private val settings: AppSettings,
+    private val downloads: DownloadStore,
+) {
 
     private val _songs = MutableStateFlow<List<Song>>(emptyList())
     val songs: StateFlow<List<Song>> = _songs
@@ -65,7 +69,10 @@ class MediaRepository(private val context: Context, private val settings: AppSet
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_ADDED,
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000"
+        // Downloaded songs are always listed: the scanner can fail to read the length of a fragmented m4a.
+        val downloaded = downloads.ids()
+        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000)" +
+            if (downloaded.isEmpty()) "" else " OR ${MediaStore.Audio.Media._ID} IN (${downloaded.joinToString(",")})"
         context.contentResolver.query(collection, projection, selection, null, null)?.use { c ->
             val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -80,7 +87,7 @@ class MediaRepository(private val context: Context, private val settings: AppSet
                 val id = c.getLong(iId)
                 val title = c.getString(iTitle).orUnknown("Unknown title")
                 val artist = c.getString(iArtist).orUnknown("Unknown artist")
-                out += Song(
+                var song = Song(
                     id = id,
                     title = title,
                     artist = artist,
@@ -93,6 +100,19 @@ class MediaRepository(private val context: Context, private val settings: AppSet
                     artists = artistsOf(artist, title),
                     addedAt = c.getLong(iAdded),
                 )
+                // Downloaded files carry no tags or cover: use what YouTube Music said about them.
+                downloads.meta(id)?.let { m ->
+                    song = song.copy(
+                        title = m.title,
+                        artist = m.artist,
+                        artists = m.artists.ifEmpty { artistsOf(m.artist, m.title) },
+                        album = m.album.ifEmpty { m.title },
+                        albumId = DOWNLOAD_ALBUM_BASE + (kotlin.math.abs((m.album.ifEmpty { m.videoId }).hashCode().toLong())),
+                        artUrl = m.artUrl,
+                        durationMs = if (song.durationMs > 0) song.durationMs else m.durationMs,
+                    )
+                }
+                out += song
             }
         }
         out.sortBy { it.title.lowercase() }
@@ -100,6 +120,11 @@ class MediaRepository(private val context: Context, private val settings: AppSet
         val visible = publish()
         _loaded.value = true
         visible
+    }
+
+    private companion object {
+        /** Album ids of downloaded songs, kept clear of the ids MediaStore hands out. */
+        const val DOWNLOAD_ALBUM_BASE = 1_000_000_000_000L
     }
 
     private fun String?.orUnknown(fallback: String): String =

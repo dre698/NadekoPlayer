@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.os.SystemClock
 import com.dre698.nadeko.player.data.AppSettings
+import com.dre698.nadeko.player.data.DownloadStore
+import com.dre698.nadeko.player.download.Downloads
 import com.dre698.nadeko.player.data.ArtCache
 import com.dre698.nadeko.player.data.MediaRepository
 import com.dre698.nadeko.player.data.PlayHistory
@@ -43,12 +45,16 @@ class NadekoApp : Application() {
         private set
     lateinit var history: PlayHistory
         private set
+    lateinit var downloads: Downloads
+        private set
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
-        repo = MediaRepository(this, settings)
+        val downloadStore = DownloadStore(this)
+        repo = MediaRepository(this, settings, downloadStore)
+        downloads = Downloads(this, downloadStore) { scope.launch { reloadLibrary() } }
         controller = PlayerController(this, scope)
         playlists = PlaylistStore(this)
         lyrics = LyricsHolder(this, scope, settings)
