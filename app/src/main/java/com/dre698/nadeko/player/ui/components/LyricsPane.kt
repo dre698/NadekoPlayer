@@ -74,7 +74,7 @@ import com.dre698.nadeko.player.i18n.tr
 private enum class LineRole { Past, Active, Future }
 
 /** Strength of words not sung yet; upcoming lines use the same, so both read as one color. */
-private const val UNSUNG_ALPHA = 0.45f
+internal const val UNSUNG_ALPHA = 0.45f
 
 /** Flips Start/End (and Left/Right) for a duet line sung by the secondary voice. Center is left alone. */
 private fun TextAlign.opposite(): TextAlign = when (this) {
@@ -548,7 +548,7 @@ private fun cursorX(layout: TextLayoutResult, line: Int, cursor: Float): Float {
 }
 
 /** Draws each visual line with a horizontal gradient: filled before the cursor, dim after it. */
-private fun DrawScope.drawWordFill(
+internal fun DrawScope.drawWordFill(
     layout: TextLayoutResult,
     words: List<LyricWord>,
     ms: Long,
