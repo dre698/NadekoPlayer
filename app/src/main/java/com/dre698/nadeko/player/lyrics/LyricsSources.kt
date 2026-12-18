@@ -64,7 +64,8 @@ internal object Http {
 
 /**
  * Online lyric sources, modelled on exteraless: Better Lyrics, Apple Music (through Paxsenix),
- * Binimum and LyricsPlus give word-level timing; LRCLIB is the line-level fallback. They run in
+ * Binimum and LyricsPlus give word-level timing; LRCLIB is mostly line-level, with word timing on the
+ * tracks that carry a `lyricsfile`. They run in
  * parallel; which result is kept is decided by the user's lyrics-source priority order in
  * Settings (see [LyricsSourceCatalog] and [LyricsRepository]), not by picking the best one.
  */
@@ -276,11 +277,12 @@ internal class LyricsSources(context: Context) {
 
     // ---- LRCLIB -----------------------------------------------------------------------
 
-    private class LrcHit(val synced: String?, val plain: String?, val instrumental: Boolean)
+    private class LrcHit(val synced: String?, val plain: String?, val instrumental: Boolean, val words: Found? = null)
 
     private fun lrclib(q: Query): Found? {
         val hit = lrclibHit(q) ?: return null
         if (hit.instrumental) return Found(Lyrics.instrumental("LRCLIB"), null, null)
+        hit.words?.let { return it }
         LrcParser.parse(hit.synced, "LRCLIB")?.takeIf { it.synced }?.let { return Found(it, "lrc", hit.synced) }
         val plain = Lyrics.plain(hit.plain, "LRCLIB") ?: return null
         return Found(plain, "txt", hit.plain)
@@ -302,7 +304,7 @@ internal class LyricsSources(context: Context) {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val hit = toHit(o) ?: continue
-            var score = if (!hit.synced.isNullOrBlank()) 40 else 0
+            var score = if (hit.words != null) 50 else if (!hit.synced.isNullOrBlank()) 40 else 0
             if (q.durationSec > 0 && o.has("duration")) {
                 val diff = abs(Math.round(o.optDouble("duration", 0.0)).toInt() - q.durationSec)
                 score -= if (diff <= 5) diff else 20 + minOf(diff, 60)
@@ -319,7 +321,15 @@ internal class LyricsSources(context: Context) {
         val synced = o.optStringOrNull("syncedLyrics")
         val plain = o.optStringOrNull("plainLyrics")
         val instrumental = o.optBoolean("instrumental", false)
-        return if (synced == null && plain == null && !instrumental) null else LrcHit(synced, plain, instrumental)
+        // `lyricsfile` is YAML with per-word timing; trust it only when LRCLIB does not say it has none.
+        val words = if (o.optBoolean("hasWordSync", true)) {
+            LyricsFileParser.parse(o.optStringOrNull("lyricsfile"))?.let { lines ->
+                Lyrics.fromTimed(lines, "LRCLIB")?.takeIf { it.wordSynced }?.let { Found(it, "ttml", TtmlWriter.write(lines)) }
+            }
+        } else {
+            null
+        }
+        return if (synced == null && plain == null && !instrumental && words == null) null else LrcHit(synced, plain, instrumental, words)
     }
 
     // ---- shared -----------------------------------------------------------------------
