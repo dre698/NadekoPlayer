@@ -158,6 +158,7 @@ import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.dre698.nadeko.player.ui.components.LocalLyricsThrottle
 import com.dre698.nadeko.player.ui.components.LyricsPane
+import com.dre698.nadeko.player.ui.components.LyricsPreview
 import com.dre698.nadeko.player.ui.components.MorphIconButton
 import com.dre698.nadeko.player.ui.components.WavySeekBar
 import kotlinx.coroutines.delay
@@ -265,6 +266,7 @@ fun FullPlayer(
     val immersiveEnabled by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
     val timeoutSec by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
     val keepOn by settings.keepScreenOnLyrics.flow.collectAsStateWithLifecycle()
+    val showPreview by settings.lyricsPreview.flow.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
 
@@ -494,7 +496,12 @@ fun FullPlayer(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                val previewSong = song
+                if (showPreview && previewSong != null) {
+                    LyricsPreview(previewSong, onClick = { showLyrics = true }, modifier = Modifier.padding(top = 4.dp))
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                }
                 SeekSection(song)
 
                 Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

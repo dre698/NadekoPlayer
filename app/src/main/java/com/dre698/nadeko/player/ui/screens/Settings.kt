@@ -194,6 +194,7 @@ fun SettingsScreen(
                     ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
                 }
             }
+            SwitchRow(tr("Lyrics preview"), tr("Show the current line above the seek bar"), settings.lyricsPreview)
             SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
             SwitchRow(tr("File info"), tr("Show sample rate, bitrate and codec under the seek bar"), settings.showFileInfo)
         }

@@ -148,6 +148,8 @@ class AppSettings(context: Context) {
     val autoUpdateCheck = BoolPref(prefs, "auto_update_check", true)
     val immersiveTimeout = IntPref(prefs, "immersive_timeout", 5)
     val keepScreenOnLyrics = BoolPref(prefs, "keep_screen_on_lyrics", false)
+    /** One-line lyrics preview above the seek bar on the player page. */
+    val lyricsPreview = BoolPref(prefs, "lyrics_preview", true)
 
     val artistPhotos = BoolPref(prefs, "artist_photos", true)
     val artistDelimiters = StringListPref(prefs, "artist_delimiters", ArtistSplit.DEFAULT_DELIMITERS)
