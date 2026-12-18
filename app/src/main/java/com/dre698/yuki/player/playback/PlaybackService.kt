@@ -30,6 +30,8 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.dre698.yuki.player.playback.eq.EqualizerProcessor
 import com.dre698.yuki.player.playback.eq.EqStore
 import com.dre698.yuki.player.playback.eq.manualCurve
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -136,7 +138,21 @@ class PlaybackService : MediaLibraryService() {
                 .collect { (on, bands) -> equalizer.setTuning(on, manualCurve(EqStore.parseBands(bands))) }
         }
         val app = application as YukiApp
-        session = MediaLibrarySession.Builder(this, WrappingNextPlayer(player), LibraryCallback(app, BrowseTree(app), scope)).build()
+        val wrapped = WrappingNextPlayer(player)
+        // Fade between songs: the volume follows the position near the start and end of each song.
+        scope.launch {
+            settings.crossfadeSec.flow.collectLatest { sec ->
+                if (sec <= 0) {
+                    wrapped.setFade(1f)
+                    return@collectLatest
+                }
+                while (true) {
+                    wrapped.updateFade(sec * 1000L)
+                    delay(100)
+                }
+            }
+        }
+        session = MediaLibrarySession.Builder(this, wrapped, LibraryCallback(app, BrowseTree(app), scope)).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -165,6 +181,37 @@ class PlaybackService : MediaLibraryService() {
  * current one. This keeps "next" always available: at the end it reshuffles (or restarts the queue) and plays on.
  */
 private class WrappingNextPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
+
+    /** The volume asked for (sleep timer fade, controllers); the song fade is multiplied on top of it. */
+    private var userVolume = 1f
+    private var fade = 1f
+
+    override fun getVolume(): Float = userVolume
+
+    override fun setVolume(volume: Float) {
+        userVolume = volume
+        exo.volume = userVolume * fade
+    }
+
+    fun setFade(value: Float) {
+        if (value == fade) return
+        fade = value
+        exo.volume = userVolume * fade
+    }
+
+    /** Ramps in over the first [fadeMs] of a song and out over the last [fadeMs]; short songs are left alone. */
+    fun updateFade(fadeMs: Long) {
+        val duration = exo.duration
+        if (duration == C.TIME_UNSET || duration <= fadeMs * 2) return setFade(1f)
+        val position = exo.currentPosition
+        val left = duration - position
+        val value = when {
+            position < fadeMs -> position.toFloat() / fadeMs
+            left < fadeMs -> left.toFloat() / fadeMs
+            else -> 1f
+        }
+        setFade(value.coerceIn(0f, 1f))
+    }
 
     override fun getAvailableCommands(): Player.Commands =
         super.getAvailableCommands().buildUpon()

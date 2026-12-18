@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
@@ -125,6 +126,7 @@ import com.dre698.yuki.player.data.BackupManager
 import com.dre698.yuki.player.data.BackupModule
 import com.dre698.yuki.player.data.BackupSection
 import com.dre698.yuki.player.data.BoolPref
+import com.dre698.yuki.player.data.IntPref
 import com.dre698.yuki.player.data.StringPref
 import com.dre698.yuki.player.i18n.tr
 import com.dre698.yuki.player.stream.AudioQuality
@@ -183,6 +185,7 @@ private val searchIndex = listOf(
     Hit(SettingsCategory.PLAYER, Icons.Rounded.Visibility, "Keep screen on", "While lyrics are open"),
     Hit(SettingsCategory.PLAYBACK, Icons.Rounded.Headphones, "Pause on unplug", "Pause when headphones are unplugged or Bluetooth disconnects"),
     Hit(SettingsCategory.PLAYBACK, Icons.Rounded.FastForward, "Skip silence", "Skip quiet parts at the start, middle and end of songs"),
+    Hit(SettingsCategory.PLAYBACK, Icons.Rounded.SwapHoriz, "Fade between songs", "Fade out the end of a song and fade in the next"),
     Hit(SettingsCategory.PLAYBACK, Icons.Rounded.GraphicEq, "Equalizer", "Shape the sound with a seven-band equalizer"),
     Hit(SettingsCategory.STREAMING, Icons.Rounded.Wifi, "Wi-Fi quality", "Streaming quality on Wi-Fi"),
     Hit(SettingsCategory.STREAMING, Icons.Rounded.SignalCellularAlt, "Mobile data quality", "Streaming quality on mobile data"),
@@ -466,6 +469,9 @@ private fun PlaybackPage(onOpenEqualizer: () -> Unit) {
     Section(tr("Output")) {
         SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug, Icons.Rounded.Headphones)
         SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence, Icons.Rounded.FastForward)
+    }
+    Section(tr("Transition")) {
+        FadePicker(settings.crossfadeSec)
     }
     Section(tr("Sound")) {
         ActionRow(tr("Equalizer"), tr("Shape the sound with a seven-band equalizer"), Icons.Rounded.GraphicEq, onClick = onOpenEqualizer)
@@ -952,6 +958,23 @@ private fun SwitchRow(title: String, subtitle: String, pref: BoolPref, icon: Ima
 @Composable
 private fun ActionRow(title: String, subtitle: String, icon: ImageVector? = null, destructive: Boolean = false, onClick: () -> Unit) {
     RowFrame(icon, title, subtitle, onClick = onClick, destructive = destructive)
+}
+
+/** Off or a few seconds of fade out and fade in between songs. */
+@Composable
+private fun FadePicker(pref: IntPref) {
+    val seconds by pref.flow.collectAsStateWithLifecycle()
+    Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        RowHeader(Icons.Rounded.SwapHoriz, tr("Fade between songs"), null)
+        Spacer(Modifier.padding(top = 8.dp))
+        ChoiceGroup(listOf(0, 3, 6, 9, 12).map { it to if (it == 0) tr("Off") else "${it}s" }, seconds) { pref.set(it) }
+        Text(
+            tr("Fade out the end of a song and fade in the next"),
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** Low, Medium or Lossless for one kind of connection, with what the chosen one costs in data. */
