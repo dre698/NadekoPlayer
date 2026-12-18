@@ -70,6 +70,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.i18n.tr
+import com.dre698.nadeko.player.stream.AudioQuality
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,6 +80,7 @@ fun SettingsScreen(
     onOpenExcludedFolders: () -> Unit,
     onOpenLyricsSourceOrder: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onOpenStreamingSources: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -200,6 +202,17 @@ fun SettingsScreen(
             SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug)
             SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence)
             ActionRow(tr("Equalizer"), tr("Shape the sound with a seven-band equalizer"), onOpenEqualizer)
+        }
+
+        Section(tr("Streaming")) {
+            QualityPicker(tr("Wi-Fi quality"), settings.qualityWifi, AudioQuality.LOSSLESS)
+            QualityPicker(tr("Mobile data quality"), settings.qualityCellular, AudioQuality.MEDIUM)
+            val addons by app.addons.flow.collectAsStateWithLifecycle()
+            ActionRow(
+                tr("Lossless sources"),
+                if (addons.isEmpty()) tr("Add an addon server to stream lossless") else "${addons.count { it.enabled }}/${addons.size} ${tr("active")}",
+                onOpenStreamingSources,
+            )
         }
 
         Section(tr("Behavior")) {
@@ -343,6 +356,24 @@ private fun SwitchRow(title: String, subtitle: String, pref: BoolPref) {
         }
         Spacer(Modifier.width(12.dp))
         ExpressiveSwitch(checked) { pref.set(it) }
+    }
+}
+
+/** Low, Medium or Lossless for one kind of connection, with what the chosen one costs in data. */
+@Composable
+private fun QualityPicker(title: String, pref: StringPref, default: AudioQuality) {
+    val key by pref.flow.collectAsStateWithLifecycle()
+    val current = AudioQuality.fromKey(key, default)
+    Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.padding(top = 8.dp))
+        ChoiceGroup(AudioQuality.entries.map { it to tr(it.label) }, current) { pref.set(it.key) }
+        Text(
+            "${tr(current.detail)} · ${current.hourly}",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

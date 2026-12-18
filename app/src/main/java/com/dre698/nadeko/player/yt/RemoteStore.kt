@@ -54,6 +54,10 @@ class RemoteStore(context: Context) {
     @Synchronized
     fun all(): List<Song> = songs.values.toList()
 
+    /** The remote song with this video id, for looking its title and artists up when a stream is resolved. */
+    @Synchronized
+    fun byVideo(videoId: String): Song? = songs[ytId(videoId)]
+
     @Synchronized
     fun add(list: List<Song>) {
         for (s in list) {

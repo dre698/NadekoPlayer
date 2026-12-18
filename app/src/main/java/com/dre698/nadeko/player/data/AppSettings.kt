@@ -95,6 +95,10 @@ class AppSettings(context: Context) {
     val eqViewMode = StringPref(prefs, "eq_view_mode", "hybrid")
     val hapticFeedback = BoolPref(prefs, "haptic_feedback", true)
 
+    /** Streaming quality per connection: "low", "medium" or "lossless" (see stream.AudioQuality). */
+    val qualityWifi = StringPref(prefs, "audio_quality_wifi", "lossless")
+    val qualityCellular = StringPref(prefs, "audio_quality_cellular", "medium")
+
     /** The chip with sample rate, bitrate and codec under the seek bar. */
     val showFileInfo = BoolPref(prefs, "show_file_info", true)
 

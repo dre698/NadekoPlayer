@@ -33,6 +33,8 @@ class NadekoApp : Application() {
 
     lateinit var settings: AppSettings
         private set
+    lateinit var addons: com.dre698.nadeko.player.stream.AddonStore
+        private set
     lateinit var repo: MediaRepository
         private set
     lateinit var controller: PlayerController
@@ -54,6 +56,7 @@ class NadekoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
+        addons = com.dre698.nadeko.player.stream.AddonStore(this)
         updater = com.dre698.nadeko.player.update.Updater(this)
         val downloadStore = DownloadStore(this)
         repo = MediaRepository(this, settings, downloadStore)

@@ -124,6 +124,7 @@ import com.dre698.nadeko.player.ui.screens.MiniPlayer
 import com.dre698.nadeko.player.ui.screens.PlaylistsTab
 import com.dre698.nadeko.player.ui.screens.SettingsScreen
 import com.dre698.nadeko.player.ui.screens.StatsScreen
+import com.dre698.nadeko.player.ui.screens.StreamingSourcesScreen
 import com.dre698.nadeko.player.ui.screens.SongsTab
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.i18n.tr
@@ -138,6 +139,7 @@ private sealed interface Detail {
     data object ExcludedFolders : Detail
     data object LyricsSourceOrder : Detail
     data object Equalizer : Detail
+    data object StreamingSources : Detail
     /** The YouTube pages remember the page they were opened from, so back from an album returns to its artist. */
     data class OfYt(val id: String, val title: String, val from: Detail? = null) : Detail
     data class OfYtAlbum(val id: String, val title: String, val from: Detail? = null) : Detail
@@ -148,7 +150,7 @@ private sealed interface Detail {
 private val Detail?.depth: Int
     get() = when (this) {
         null -> 0
-        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder, Detail.Equalizer -> 2
+        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder, Detail.Equalizer, Detail.StreamingSources -> 2
         is Detail.OfYt -> 1 + from.depth
         is Detail.OfYtAlbum -> 1 + from.depth
         is Detail.OfYtArtist -> 1 + from.depth
@@ -165,7 +167,7 @@ private val Detail?.parent: Detail?
 
 private val destinations = listOf(
     NavDestination("Home", Icons.Rounded.Home),
-    NavDestination("YouTube", Icons.Rounded.PlayCircle),
+    NavDestination("Streaming", Icons.Rounded.PlayCircle),
     NavDestination("Library", Icons.Rounded.LibraryMusic),
 )
 
@@ -465,12 +467,14 @@ private fun MainContent() {
                     onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
                     onOpenLyricsSourceOrder = { detail = Detail.LyricsSourceOrder },
                     onOpenEqualizer = { detail = Detail.Equalizer },
+                    onOpenStreamingSources = { detail = Detail.StreamingSources },
                     onBack = { detail = null },
                 )
                 d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.LyricsSourceOrder -> LyricsSourceOrderScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.Equalizer -> EqualizerScreen(bottomPadding) { detail = Detail.Settings }
+                d is Detail.StreamingSources -> StreamingSourcesScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }

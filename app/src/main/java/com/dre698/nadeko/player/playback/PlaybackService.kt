@@ -17,6 +17,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.dre698.nadeko.player.stream.QualityResolver
 import com.dre698.nadeko.player.yt.StreamResolver
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -49,7 +50,7 @@ class PlaybackService : MediaSessionService() {
         ) { spec ->
             if (spec.uri.scheme == "ytm") {
                 val id = spec.uri.lastPathSegment ?: throw java.io.IOException("bad ytm uri")
-                val r = StreamResolver.resolve(id)
+                val r = QualityResolver.resolve(application as NadekoApp, id)
                 spec.buildUpon()
                     .setUri(Uri.parse(r.url))
                     .setHttpRequestHeaders(spec.httpRequestHeaders + ("User-Agent" to r.userAgent))
@@ -92,7 +93,7 @@ class PlaybackService : MediaSessionService() {
                 var i = player.currentMediaItemIndex
                 repeat(3) {
                     val uri = player.getMediaItemAt(i).localConfiguration?.uri
-                    if (uri?.scheme == "ytm") uri.lastPathSegment?.let { StreamResolver.prefetch(it) }
+                    if (uri?.scheme == "ytm") uri.lastPathSegment?.let { QualityResolver.prefetch(application as NadekoApp, it) }
                     i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
                     if (i == C.INDEX_UNSET) return
                 }
@@ -109,6 +110,7 @@ class PlaybackService : MediaSessionService() {
                 if (id != null && id != retriedId && http is HttpDataSource.InvalidResponseCodeException) {
                     retriedId = id
                     StreamResolver.clearCache()
+                    QualityResolver.clearCache()
                     player.prepare()
                     player.play()
                     return

@@ -125,6 +125,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.RowScope
 import android.media.MediaFormat
+import com.dre698.nadeko.player.playback.LiveAudio
+import com.dre698.nadeko.player.stream.QualityResolver
 import android.media.MediaExtractor
 import android.content.Context
 import androidx.compose.ui.Alignment
@@ -723,6 +725,33 @@ private fun LyricsControls(
     }
 }
 
+/**
+ * The same chip for a streamed song, e.g. "44.1 kHz • 891 kbps • FLAC". The decoder's sample rate and codec
+ * win; the bitrate is the one the source stated or that was measured from the file size, since the decoder
+ * rarely knows it for lossless audio. Null until the player has opened the song.
+ */
+private fun streamInfo(song: Song, live: LiveAudio?): String? {
+    val videoId = song.videoId ?: return null
+    if (live == null || live.mediaId != song.id.toString()) return null
+    val source = QualityResolver.formatOf(videoId)
+    val rate = (live.sampleRate ?: source?.sampleRateHz)?.let { "%.1f kHz".format(java.util.Locale.ROOT, it / 1000f) }
+    val kbps = source?.kbps ?: live.bitrate?.div(1000)
+    var codec = when (val mime = live.mime?.removePrefix("audio/")) {
+        null -> source?.codec
+        "flac" -> "FLAC"
+        "alac" -> "ALAC"
+        "opus" -> "OPUS"
+        "vorbis" -> "VORBIS"
+        "mpeg" -> "MP3"
+        "mp4a-latm" -> "AAC"
+        "raw" -> "WAV"
+        else -> mime.uppercase(java.util.Locale.ROOT)
+    }
+    val depth = source?.bitDepth
+    if (codec != null && source?.lossless == true && depth != null && depth > 16) codec = "$codec $depth-bit"
+    return listOfNotNull(rate, kbps?.takeIf { it > 0 }?.let { "$it kbps" }, codec).joinToString(" • ").ifEmpty { null }
+}
+
 /** Sample rate, bitrate and codec of a local file, e.g. "44.1 kHz • 785 kbps • FLAC". */
 private fun audioInfo(context: Context, song: Song): String? {
     if (song.videoId != null) return null
@@ -765,9 +794,16 @@ private fun SeekSection(song: Song?) {
     val duration by controller.durationMs.collectAsStateWithLifecycle()
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
     val showInfo by context.nadeko.settings.showFileInfo.flow.collectAsStateWithLifecycle()
-    val info by produceState<String?>(null, song?.id, showInfo) {
+    val live by controller.audioFormat.collectAsStateWithLifecycle()
+    val localInfo by produceState<String?>(null, song?.id, showInfo) {
         value = null
         if (showInfo) value = song?.let { withContext(Dispatchers.IO) { audioInfo(context, it) } }
+    }
+    // Streamed songs are read from memory (the decoder's format plus what the source said), so no IO is needed.
+    val info = if (song?.videoId != null) {
+        remember(song.id, live, showInfo) { if (showInfo) streamInfo(song, live) else null }
+    } else {
+        localInfo
     }
     Column(Modifier.fillMaxWidth()) {
         WavySeekBar(

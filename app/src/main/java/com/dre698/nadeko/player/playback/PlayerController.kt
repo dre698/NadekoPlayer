@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** What the decoder reports for the song that is playing; [mediaId] says which song, as tracks lag behind a skip. */
+data class LiveAudio(val mediaId: String?, val sampleRate: Int?, val bitrate: Int?, val mime: String?, val codecs: String?)
+
 /** One queue item with its position in the player's timeline ([window]), listed in the order it will play. */
 data class QueueEntry(val window: Int, val song: Song)
 
@@ -58,12 +61,18 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     /** The queue in actual play order, so a shuffled queue reads top to bottom as it will sound. */
     val queueOrder: StateFlow<List<QueueEntry>> = _queueOrder
 
+    private val _audioFormat = MutableStateFlow<LiveAudio?>(null)
+
+    /** Sample rate, bitrate and codec of the audio track being decoded, once the player has opened the song. */
+    val audioFormat: StateFlow<LiveAudio?> = _audioFormat
+
     private val _queueIndex = MutableStateFlow(-1)
     val queueIndex: StateFlow<Int> = _queueIndex
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             refresh(player)
+            if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) readAudioFormat(player)
             if (events.containsAny(
                     Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_IS_PLAYING_CHANGED,
@@ -168,6 +177,25 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
 
     /** Smooth, locally-extrapolated position for per-frame consumers like lyrics. */
     fun livePosition(): Long = controller?.currentPosition ?: _positionMs.value
+
+    private fun readAudioFormat(p: Player) {
+        var found: LiveAudio? = null
+        for (group in p.currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_AUDIO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSelected(i)) continue
+                val f = group.getTrackFormat(i)
+                found = LiveAudio(
+                    p.currentMediaItem?.mediaId,
+                    f.sampleRate.takeIf { it > 0 },
+                    f.bitrate.takeIf { it > 0 },
+                    f.sampleMimeType,
+                    f.codecs,
+                )
+            }
+        }
+        _audioFormat.value = found
+    }
 
     private fun refresh(p: Player) {
         _isPlaying.value = p.isPlaying
