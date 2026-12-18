@@ -19,6 +19,7 @@ import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import com.dre698.nadeko.player.ui.components.PredictiveSeekBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import android.os.SystemClock
@@ -835,9 +836,20 @@ private fun LyricsBlock(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { app.lyrics.refetch(song) }) { Text(tr("Search again")) }
+                    // Same pairs as the controls around this page: primary on onPrimary for the main action,
+                    // the reverse for the quiet one, so both follow the cover's palette.
+                    val scheme = MaterialTheme.colorScheme
+                    Button(
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = { app.lyrics.refetch(song) },
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
+                    ) { Text(tr("Search again")) }
                     Spacer(Modifier.height(8.dp))
-                    OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = onChooseFile) { Text(tr("Choose file")) }
+                    FilledTonalButton(
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = onChooseFile,
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = scheme.onPrimary, contentColor = scheme.primary),
+                    ) { Text(tr("Choose file")) }
                 }
             }
         }
