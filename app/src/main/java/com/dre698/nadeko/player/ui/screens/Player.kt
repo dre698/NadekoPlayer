@@ -21,6 +21,7 @@ import androidx.compose.animation.core.tween
 import com.dre698.nadeko.player.ui.components.PredictiveSeekBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.IconButtonDefaults
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -153,6 +154,7 @@ import com.dre698.nadeko.player.lyrics.LyricsUi
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.ui.components.ArtistAvatar
 import com.dre698.nadeko.player.ui.components.LyricsOptionsSheet
+import com.dre698.nadeko.player.ui.components.PlaybackSheet
 import com.dre698.nadeko.player.ui.components.PredictiveBottomSheet
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -274,6 +276,10 @@ fun FullPlayer(
     LaunchedEffect(showLyrics) { onLyricsOpenChange(showLyrics) }
     DisposableEffect(Unit) { onDispose { onLyricsOpenChange(false) } }
     var showArtists by remember { mutableStateOf(false) }
+    var showPlayback by remember { mutableStateOf(false) }
+    val speedNow by controller.speed.collectAsStateWithLifecycle()
+    val sleepAt by controller.sleepEndsAt.collectAsStateWithLifecycle()
+    val sleepSong by controller.sleepAfterSong.collectAsStateWithLifecycle()
     var showLyricsMenu by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }
     var immersiveOff by rememberSaveable { mutableStateOf(false) }
@@ -459,6 +465,17 @@ fun FullPlayer(
                             color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                         )
                     }
+                    val tuned = speedNow != 1f || sleepAt != null || sleepSong
+                    MorphIconButton(
+                        onClick = { showPlayback = true },
+                        container = if (tuned) scheme.secondary else scheme.onPrimary,
+                        content = if (tuned) scheme.onSecondary else scheme.primary,
+                        width = 48.dp,
+                        height = 48.dp,
+                    ) {
+                        Icon(Icons.Rounded.Tune, tr("Playback"))
+                    }
+                    Spacer(Modifier.width(8.dp))
                     MorphIconButton(onClick = { onShowQueueChange(true) }, container = scheme.onPrimary, content = scheme.primary, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
                         Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue"))
                     }
@@ -583,6 +600,7 @@ fun FullPlayer(
     if (showQueue) {
         AlbumTheme(song, ColorSpec.SpecVersion.SPEC_2025) { QueueSheet(onDismiss = { onShowQueueChange(false) }) }
     }
+    if (showPlayback) PlaybackSheet(onDismiss = { showPlayback = false })
     if (showArtists) {
         ArtistPickerSheet(
             artists = song?.artists.orEmpty(),

@@ -3,15 +3,18 @@ package com.dre698.nadeko.player.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.dre698.nadeko.player.data.Song
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +28,7 @@ data class LiveAudio(val mediaId: String?, val sampleRate: Int?, val bitrate: In
 /** One queue item with its position in the player's timeline ([window]), listed in the order it will play. */
 data class QueueEntry(val window: Int, val song: Song)
 
-class PlayerController(private val context: Context, scope: CoroutineScope) {
+class PlayerController(private val context: Context, private val scope: CoroutineScope) {
 
     private var controller: MediaController? = null
     private val pending = ArrayList<(MediaController) -> Unit>()
@@ -69,7 +72,32 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
     private val _queueIndex = MutableStateFlow(-1)
     val queueIndex: StateFlow<Int> = _queueIndex
 
+    private val _speed = MutableStateFlow(1f)
+
+    /** Playback speed, 1f is normal; pitch is left alone. */
+    val speed: StateFlow<Float> = _speed
+
+    private val _sleepEndsAt = MutableStateFlow<Long?>(null)
+
+    /** [SystemClock.elapsedRealtime] at which the sleep timer stops playback, or null when none is running. */
+    val sleepEndsAt: StateFlow<Long?> = _sleepEndsAt
+
+    private val _sleepAfterSong = MutableStateFlow(false)
+
+    /** True when playback will stop once the current song ends. */
+    val sleepAfterSong: StateFlow<Boolean> = _sleepAfterSong
+
+    private var sleepJob: Job? = null
+
     private val listener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (ended && _sleepAfterSong.value) {
+                _sleepAfterSong.value = false
+                controller?.let { it.pause(); it.seekTo(0) }
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             refresh(player)
             if (events.containsAny(Player.EVENT_TRACKS_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) readAudioFormat(player)
@@ -201,6 +229,7 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         _isPlaying.value = p.isPlaying
         _shuffle.value = p.shuffleModeEnabled
         _repeat.value = p.repeatMode
+        _speed.value = p.playbackParameters.speed
         _positionMs.value = p.currentPosition
         val items = List(p.mediaItemCount) { p.getMediaItemAt(it) }
         _queue.value = items.mapNotNull { library[it.mediaId] }
@@ -284,6 +313,41 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         if (window in 0 until it.mediaItemCount && window != it.currentMediaItemIndex) it.removeMediaItem(window)
     }
 
+    fun setSpeed(value: Float) = withController { c ->
+        c.setPlaybackParameters(PlaybackParameters(value, 1f))
+        _speed.value = value
+    }
+
+    /** Pauses after [minutes], fading the volume out over the last seconds. */
+    fun sleepIn(minutes: Int) {
+        cancelSleep()
+        val end = SystemClock.elapsedRealtime() + minutes * 60_000L
+        _sleepEndsAt.value = end
+        sleepJob = scope.launch {
+            while (isActive) {
+                val left = end - SystemClock.elapsedRealtime()
+                if (left <= 0) break
+                if (left < SLEEP_FADE_MS) controller?.volume = left.toFloat() / SLEEP_FADE_MS
+                delay(250)
+            }
+            controller?.let { it.pause(); it.volume = 1f }
+            _sleepEndsAt.value = null
+        }
+    }
+
+    fun sleepAfterCurrentSong() {
+        cancelSleep()
+        _sleepAfterSong.value = true
+    }
+
+    fun cancelSleep() {
+        sleepJob?.cancel()
+        sleepJob = null
+        _sleepEndsAt.value = null
+        _sleepAfterSong.value = false
+        controller?.volume = 1f
+    }
+
     fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
     fun cycleRepeat() = withController {
@@ -334,3 +398,5 @@ class PlayerController(private val context: Context, scope: CoroutineScope) {
         )
         .build()
 }
+
+private const val SLEEP_FADE_MS = 8_000L
