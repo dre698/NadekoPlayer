@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -163,23 +164,24 @@ fun LyricsOptionsSheet(
             }
 
             SectionLabel(tr("Display"))
-            Group(
-                buildList<@Composable (Shape) -> Unit> {
-                    if (lyrics?.hasTranslation == true) add { shape ->
+            AnimatedGroup(
+                buildList<Pair<Boolean, @Composable (Shape) -> Unit>> {
+                    if (lyrics?.hasTranslation == true) add(entry { shape ->
                         val translator by app.lyrics.translator.collectAsStateWithLifecycle()
                         ToggleRow(shape, Icons.Rounded.Translate, tr("Translation"), translator ?: tr("From the lyrics source"), settings.showTranslation)
-                    }
-                    if (lyrics?.hasRomanization == true) add { shape ->
+                    })
+                    if (lyrics?.hasRomanization == true) add(entry { shape ->
                         ToggleRow(shape, Icons.Rounded.SortByAlpha, tr("Romanization"), null, settings.showRomanization)
-                    }
-                    add { shape -> ToggleRow(shape, Icons.Rounded.BlurOn, tr("Blur inactive lines"), null, settings.blurLyrics) }
-                    if (blurOn && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add { shape ->
+                    })
+                    add(entry { shape -> ToggleRow(shape, Icons.Rounded.BlurOn, tr("Blur inactive lines"), null, settings.blurLyrics) })
+                    // Always in the list so it can slide in and out like the immersive delay setting.
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(entry(blurOn) { shape ->
                         SliderRow(shape, tr("Blur strength"), "$blurStrength%", blurStrength.toFloat(), 25f..200f, 6) {
                             settings.blurStrength.set((it / 25f).roundToInt() * 25)
                         }
-                    }
-                    add { shape -> ToggleRow(shape, Icons.Rounded.Visibility, tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics) }
-                    if (immersiveEnabled && lyrics?.synced == true) add { shape ->
+                    })
+                    add(entry { shape -> ToggleRow(shape, Icons.Rounded.Visibility, tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics) })
+                    if (immersiveEnabled && lyrics?.synced == true) add(entry { shape ->
                         GroupRow(shape, { onImmersiveTempDisabled(!immersiveTempDisabled) }) {
                             IconBadge(Icons.Rounded.Fullscreen)
                             Spacer(Modifier.width(16.dp))
@@ -194,7 +196,7 @@ fun LyricsOptionsSheet(
                             Spacer(Modifier.width(12.dp))
                             Switch(checked = !immersiveTempDisabled, onCheckedChange = { onImmersiveTempDisabled(!it) })
                         }
-                    }
+                    })
                 },
             )
 
@@ -317,6 +319,27 @@ private fun Group(items: List<@Composable (Shape) -> Unit>) {
             val top = if (i == 0) big else small
             val bottom = if (i == items.lastIndex) big else small
             item(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+        }
+    }
+}
+
+private fun entry(visible: Boolean = true, content: @Composable (Shape) -> Unit): Pair<Boolean, @Composable (Shape) -> Unit> = visible to content
+
+/** Like [Group], but each entry can be hidden with an expand/fade animation. */
+@Composable
+private fun AnimatedGroup(entries: List<Pair<Boolean, @Composable (Shape) -> Unit>>) {
+    Column {
+        entries.forEachIndexed { i, (visible, item) ->
+            val big = 24.dp
+            val small = 6.dp
+            val top = if (i == 0) big else small
+            val bottom = if (i == entries.lastIndex) big else small
+            AnimatedVisibility(visible) {
+                // The gap lives inside the entry so a hidden one leaves no extra space.
+                Box(Modifier.padding(top = if (i == 0) 0.dp else 3.dp)) {
+                    item(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+                }
+            }
         }
     }
 }
