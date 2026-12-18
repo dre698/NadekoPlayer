@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.CompositionLocalProvider
 import com.dre698.nadeko.player.ui.components.LocalBackBlocked
+import com.dre698.nadeko.player.ui.components.UpdateHost
 import com.dre698.nadeko.player.ui.components.PredictiveSeekBack
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -224,6 +225,7 @@ private fun RootContent() {
         return
     }
     MainContent()
+    UpdateHost()
 }
 
 @Composable

@@ -47,11 +47,14 @@ class NadekoApp : Application() {
         private set
     lateinit var downloads: Downloads
         private set
+    lateinit var updater: com.dre698.nadeko.player.update.Updater
+        private set
 
     @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         settings = AppSettings(this)
+        updater = com.dre698.nadeko.player.update.Updater(this)
         val downloadStore = DownloadStore(this)
         repo = MediaRepository(this, settings, downloadStore)
         downloads = Downloads(this, downloadStore) { scope.launch { reloadLibrary() } }

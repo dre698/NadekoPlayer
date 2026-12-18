@@ -296,6 +296,8 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            SwitchRow(tr("Check for updates"), tr("Looks for a new version when the app opens"), settings.autoUpdateCheck)
+            ActionRow(tr("Check for updates now"), tr("Shows what changed since your version")) { app.updater.check(manual = true) }
         }
         Spacer(Modifier.padding(bottom = bottomPadding))
     }

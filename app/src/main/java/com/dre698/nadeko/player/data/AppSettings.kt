@@ -133,6 +133,7 @@ class AppSettings(context: Context) {
     val lyricsSize = IntPref(prefs, "lyrics_size", 100)
 
     val immersiveLyrics = BoolPref(prefs, "immersive_lyrics", true)
+    val autoUpdateCheck = BoolPref(prefs, "auto_update_check", true)
     val immersiveTimeout = IntPref(prefs, "immersive_timeout", 5)
     val keepScreenOnLyrics = BoolPref(prefs, "keep_screen_on_lyrics", false)
 

@@ -9,6 +9,7 @@ fun gitOutput(vararg args: String): String? = runCatching {
 
 // versionCode follows the commit count; versionName follows the latest git tag (or short hash).
 val gitCommitCount = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
+val gitSha = gitOutput("rev-parse", "HEAD") ?: ""
 val gitVersionName = gitOutput("describe", "--tags", "--always", "--abbrev=0")?.ifEmpty { null } ?: "dev"
 
 android {
@@ -21,6 +22,8 @@ android {
         targetSdk = 37
         versionCode = gitCommitCount
         versionName = gitVersionName
+        // The commit this build was made from, so the updater can list what changed since.
+        buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
     }
 
     signingConfigs {
