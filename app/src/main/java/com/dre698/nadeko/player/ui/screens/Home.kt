@@ -268,9 +268,9 @@ private fun StatsCard(plays: Int, listenedMs: Long, streak: Int, topArtist: Stri
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(tr("Listening stats"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth()) {
-                Stat("$plays", tr("Plays"), Modifier.weight(1f))
-                Stat(formatListened(listenedMs), tr("Listening time"), Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat("$plays", tr("Plays"), Modifier.weight(0.8f))
+                Stat(formatListened(listenedMs), tr("Listening time"), Modifier.weight(1.4f))
                 Stat("$streak", tr("Day streak"), Modifier.weight(1f))
             }
             if (topArtist != null) {
@@ -288,7 +288,13 @@ private fun StatsCard(plays: Int, listenedMs: Long, streak: Int, topArtist: Stri
 @Composable
 private fun Stat(value: String, label: String, modifier: Modifier) {
     Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
