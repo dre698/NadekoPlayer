@@ -235,9 +235,24 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         runCatching { file.writeText(JSONObject(known as Map<*, *>).toString()) }
     }
 
+    /** Text of the ad-lib sung alongside [line] without its brackets, or null when it has none worth translating. */
+    private fun adLibOf(line: LyricLine): String? =
+        line.background?.text?.trim('(', ')', ' ')?.takeIf { t -> t.any { it.isLetter() } }
+
+    /** Every text to translate for the lines [idx]: the line itself and its ad-lib, each once. */
+    private fun sourceTexts(lyrics: Lyrics, idx: List<Int>): List<String> =
+        idx.flatMap { listOfNotNull(lyrics.lines[it].text, adLibOf(lyrics.lines[it])) }.distinct()
+
+    /** The saved translation of a line; with an ad-lib it reads "main (ad-lib)", which the lyrics view splits again. */
+    private fun translationOf(known: Map<String, String>, line: LyricLine): String? {
+        val main = known[line.text]?.takeIf { it.isNotBlank() } ?: return null
+        val adLib = adLibOf(line)?.let { known[it] }?.takeIf { it.isNotBlank() }
+        return if (adLib != null) "$main ($adLib)" else main
+    }
+
     private fun collect(known: Map<String, String>, lyrics: Lyrics, idx: List<Int>, engine: String): TranslateResult {
         val out = HashMap<Int, String>()
-        for (i in idx) known[lyrics.lines[i].text]?.takeIf { it.isNotBlank() }?.let { out[i] = it }
+        for (i in idx) translationOf(known, lyrics.lines[i])?.let { out[i] = it }
         return if (out.isEmpty()) TranslateResult.SameLanguage else TranslateResult.Done(out, engine)
     }
 
@@ -245,8 +260,10 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     suspend fun cachedTranslation(song: Song, lyrics: Lyrics, lang: String): Map<Int, String>? = withContext(Dispatchers.IO) {
         val known = readKnown(transFile(song, lang, cacheTag(aiConfig())))
         if (known.isEmpty() || SAME_LANGUAGE in known) return@withContext null
+        // A translation saved before ad-libs were translated lacks them: translate again, only the missing texts.
+        if (lyrics.lines.any { l -> adLibOf(l)?.let { it !in known } == true }) return@withContext null
         val out = HashMap<Int, String>()
-        lyrics.lines.forEachIndexed { i, l -> known[l.text]?.takeIf { it.isNotBlank() }?.let { out[i] = it } }
+        lyrics.lines.forEachIndexed { i, l -> translationOf(known, l)?.let { out[i] = it } }
         if (out.isEmpty()) null else out
     }
 
@@ -278,7 +295,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
         val file = transFile(song, lang, cacheTag(ai))
         val known = readKnown(file)
         if (SAME_LANGUAGE in known) return TranslateResult.SameLanguage
-        val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
+        val missing = sourceTexts(lyrics, idx).filter { it !in known }
         if (missing.isNotEmpty()) {
             val out = AiTranslator.translate(ai, missing, lang)
             if (out == null) {
@@ -304,7 +321,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
                 return TranslateResult.SameLanguage
             }
         }
-        val missing = idx.map { lyrics.lines[it].text }.distinct().filter { it !in known }
+        val missing = sourceTexts(lyrics, idx).filter { it !in known }
         if (missing.isNotEmpty()) {
             val gate = Semaphore(4)
             val results = missing.map { text ->
