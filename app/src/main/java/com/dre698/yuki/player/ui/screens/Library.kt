@@ -110,6 +110,8 @@ class LibraryActions(
     val onOpenYtArtist: (String) -> Unit = {},
     /** Opens the tag editor; only offered for songs stored on the phone. */
     val onEditTags: (Song) -> Unit = {},
+    /** Opens the info sheet of a song. */
+    val onSongInfo: (Song) -> Unit = {},
 )
 
 @Composable
@@ -230,6 +232,7 @@ fun SongRow(
                     )
                     ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
                 }
+                ExpressiveMenuItem(text = { Text(tr("Song info")) }, onClick = { menu = false; actions.onSongInfo(song) })
                 if (song.videoId == null && song.path != null) {
                     ExpressiveMenuItem(text = { Text(tr("Edit tags")) }, onClick = { menu = false; actions.onEditTags(song) })
                 }
