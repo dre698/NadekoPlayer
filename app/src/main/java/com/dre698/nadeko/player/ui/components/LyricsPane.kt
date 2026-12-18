@@ -5,14 +5,14 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -28,15 +28,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,23 @@ private fun TextAlign.opposite(): TextAlign = when (this) {
     else -> this
 }
 
-private val ScrollEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+/** One curve for scroll, dim, blur and scale, so a handover reads as a single movement. */
+private val LyricEasing = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
+private const val LYRIC_SETTLE_MS = 400
+private const val SCROLL_MS = 500
+
+/**
+ * Rows after the one being scrolled to set off slightly later than the row before it, up to
+ * [STAGGER_STEPS] rows back, so the spacing opens as the panel leaves and closes as it arrives.
+ */
+private const val STAGGER_STEPS = 3
+private const val STAGGER_FRACTION = 0.06f
+
+/** One handover: how far the list is going and how long it takes. */
+private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
+    /** The last row arrives this long after the list sets off. */
+    val spanMs: Float get() = durationMs * (1f + STAGGER_FRACTION * STAGGER_STEPS)
+}
 
 /**
  * Apple-Music-style lyrics. Synced lyrics highlight the active line; word-synced lyrics additionally
@@ -161,6 +178,15 @@ private fun SyncedLyrics(
     var active by remember(lyrics) { mutableStateOf(lyrics.activeAt(positionMs())) }
     var followAfter by remember(lyrics) { mutableLongStateOf(0L) }
     var positioned by remember(lyrics) { mutableStateOf(false) }
+    // One frame clock for the whole handover instead of an animation per row.
+    var run by remember(lyrics) { mutableStateOf(ScrollRun(0, 0f, SCROLL_MS)) }
+    val since = remember(lyrics) { mutableFloatStateOf(0f) }
+    LaunchedEffect(run.id) {
+        if (run.id == 0) return@LaunchedEffect
+        animate(0f, run.spanMs, animationSpec = tween(run.spanMs.toInt(), easing = LinearEasing)) { v, _ ->
+            since.floatValue = v
+        }
+    }
     val latestPosition by rememberUpdatedState(positionMs)
     val latestPlaying by rememberUpdatedState(isPlaying)
     val latestThrottle by rememberUpdatedState(LocalLyricsThrottle.current)
@@ -194,7 +220,9 @@ private fun SyncedLyrics(
         if (info != null && positioned) {
             val delta = info.offset.toFloat()
             if (abs(delta) > 1f) {
-                listState.animateScrollBy(delta, tween(durationMillis = 700, easing = ScrollEasing))
+                run = ScrollRun(run.id + 1, delta, SCROLL_MS)
+                since.floatValue = 0f
+                listState.animateScrollBy(delta, tween(durationMillis = SCROLL_MS, easing = LyricEasing))
             }
         } else {
             listState.scrollToItem(target)
@@ -216,9 +244,14 @@ private fun SyncedLyrics(
                     else -> LineRole.Future
                 }
                 val next = lyrics.lines.getOrNull(i + 1)?.time ?: (line.time + 4000L)
+                // Rows behind the scroll target fan out; the ones it moves away from arrive together.
+                val focus = active.firstOrNull() ?: 0
+                val behind = if (run.delta >= 0f) i - focus else focus - i
                 LyricLineItem(
                     index = i,
-                    listState = listState,
+                    run = run,
+                    since = since,
+                    staggerRows = behind.coerceIn(0, STAGGER_STEPS),
                     line = line,
                     nextTime = next,
                     role = role,
@@ -242,7 +275,9 @@ private fun SyncedLyrics(
 @Composable
 private fun LyricLineItem(
     index: Int,
-    listState: LazyListState,
+    run: ScrollRun,
+    since: MutableFloatState,
+    staggerRows: Int,
     line: LyricLine,
     nextTime: Long,
     role: LineRole,
@@ -280,17 +315,17 @@ private fun LyricLineItem(
             LineRole.Future -> UNSUNG_ALPHA
             LineRole.Past -> 0.5f
         },
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        animationSpec = tween(LYRIC_SETTLE_MS, easing = LyricEasing),
         label = "lineAlpha",
     )
     val scale by animateFloatAsState(
         targetValue = if (active) 1.04f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = tween(LYRIC_SETTLE_MS, easing = LyricEasing),
         label = "lineScale",
     )
     val blurRadius by animateDpAsState(
         targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance * blurStrength else 0.dp,
-        animationSpec = tween(300),
+        animationSpec = tween(LYRIC_SETTLE_MS, easing = LyricEasing),
         label = "lineBlur",
     )
     val overlay = active && line.words != null
@@ -306,14 +341,17 @@ private fun LyricLineItem(
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(originX, 0.5f)
-                // Slight parallax: lines near the edges of the viewport drift a little while scrolling.
-                val info = listState.layoutInfo
-                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-                if (item != null) {
-                    val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
-                    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                    val ratio = ((item.offset + item.size / 2f - center) / (viewport / 2f)).coerceIn(-1f, 1f)
-                    translationY = ratio * ratio * ratio * 24f
+                // The list has already taken this row part of the way; giving back what it has not
+                // earned yet is what makes it trail. Rows with no delay never read the clock.
+                val staggerDelay = staggerRows * STAGGER_FRACTION * run.durationMs
+                translationY = if (staggerDelay <= 0f) {
+                    0f
+                } else {
+                    val elapsed = since.floatValue
+                    run.delta * (
+                        LyricEasing.transform((elapsed / run.durationMs).coerceIn(0f, 1f)) -
+                            LyricEasing.transform(((elapsed - staggerDelay) / run.durationMs).coerceIn(0f, 1f))
+                        )
                 }
             }
             .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded) else Modifier)
