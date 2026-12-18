@@ -214,6 +214,7 @@ object I18n {
         "Readings for Japanese kanji (uses Google Translate)" to "Cara baca kanji Jepang (memakai Google Translate)",
         "Blur inactive lines" to "Buramkan baris tidak aktif",
         "Blur strength" to "Kekuatan blur",
+        "Lyrics timing" to "Waktu lirik",
         "Android 12 and newer" to "Android 12 ke atas",
         "Clear lyrics cache" to "Hapus cache lirik",
         "Removes fetched lyrics. Files you chose are kept." to "Menghapus lirik hasil unduhan. File pilihanmu tetap disimpan.",

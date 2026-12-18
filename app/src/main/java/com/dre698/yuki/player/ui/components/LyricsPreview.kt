@@ -51,7 +51,9 @@ import androidx.compose.runtime.withFrameNanos
 fun LyricsPreview(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val app = LocalContext.current.yuki
     val ui by app.lyrics.state.collectAsStateWithLifecycle()
-    val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
+    val songOffset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
+    val syncMs by app.settings.lyricsSyncMs.flow.collectAsStateWithLifecycle()
+    val offset = songOffset + syncMs
     val playing by app.controller.isPlaying.collectAsStateWithLifecycle()
     val color = MaterialTheme.colorScheme.onPrimaryContainer
 

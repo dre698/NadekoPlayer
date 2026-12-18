@@ -876,7 +876,9 @@ private fun LyricsBlock(
     val lyricsSize by settings.lyricsSize.flow.collectAsStateWithLifecycle()
     val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
     val offsetState = rememberUpdatedState(offset)
-    val position = remember { { app.controller.livePosition() + offsetState.value } }
+    val syncMs by settings.lyricsSyncMs.flow.collectAsStateWithLifecycle()
+    val syncState = rememberUpdatedState(syncMs)
+    val position = remember { { app.controller.livePosition() + offsetState.value + syncState.value } }
     val align = when (alignPref) {
         "center" -> TextAlign.Center
         "end" -> TextAlign.End

@@ -138,6 +138,8 @@ class AppSettings(context: Context) {
     val blurLyrics = BoolPref(prefs, "blur_lyrics", true)
     /** Blur of inactive lyrics in percent of the default. */
     val blurStrength = IntPref(prefs, "blur_strength", 100)
+    /** Global lyrics lead in ms, added to every song on top of the per-song offset. Off by default: the timing error differs per lyrics file. */
+    val lyricsSyncMs = IntPref(prefs, "lyrics_sync_ms", 0)
     /** "start", "center" or "end". */
     val lyricsAlign = StringPref(prefs, "lyrics_align", "start")
 

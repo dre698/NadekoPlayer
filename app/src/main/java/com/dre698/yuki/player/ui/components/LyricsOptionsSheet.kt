@@ -104,6 +104,7 @@ fun LyricsOptionsSheet(
     val size by settings.lyricsSize.flow.collectAsStateWithLifecycle()
     val blurOn by settings.blurLyrics.flow.collectAsStateWithLifecycle()
     val blurStrength by settings.blurStrength.flow.collectAsStateWithLifecycle()
+    val syncMs by settings.lyricsSyncMs.flow.collectAsStateWithLifecycle()
 
     fun exportNow() {
         app.lyrics.exportAuto(song) { path ->
@@ -178,6 +179,11 @@ fun LyricsOptionsSheet(
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(entry(blurOn) { shape ->
                         SliderRow(shape, tr("Blur strength"), "$blurStrength%", blurStrength.toFloat(), 25f..200f, 6) {
                             settings.blurStrength.set((it / 25f).roundToInt() * 25)
+                        }
+                    })
+                    if (lyrics?.synced == true) add(entry { shape ->
+                        SliderRow(shape, tr("Lyrics timing"), "%+.2fs".format(java.util.Locale.ROOT, syncMs / 1000f), syncMs.toFloat(), 0f..800f, 15) {
+                            settings.lyricsSyncMs.set((it / 50f).roundToInt() * 50)
                         }
                     })
                     add(entry { shape -> ToggleRow(shape, Icons.Rounded.Visibility, tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics) })
