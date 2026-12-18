@@ -9,6 +9,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import kotlin.math.abs
 
 internal data class Query(val artist: String, val title: String, val album: String, val durationSec: Int)
@@ -84,6 +85,7 @@ internal class LyricsSources(context: Context) {
         LyricsSourceCatalog.BETTER_LYRICS to Source("Better Lyrics", false, this@LyricsSources::betterLyrics),
         LyricsSourceCatalog.BINIMUM to Source("Binimum", false, this@LyricsSources::binimum),
         LyricsSourceCatalog.LYRICS_PLUS to Source("LyricsPlus", false, this@LyricsSources::lyricsPlus),
+        LyricsSourceCatalog.LRCMUX to Source("LRCMUX", true, this@LyricsSources::lrcmux),
         LyricsSourceCatalog.LRCLIB to Source("LRCLIB", true, this@LyricsSources::lrclib),
     )
 
@@ -332,6 +334,118 @@ internal class LyricsSources(context: Context) {
         return if (synced == null && plain == null && !instrumental && words == null) null else LrcHit(synced, plain, instrumental, words)
     }
 
+    // ---- LRCMUX -----------------------------------------------------------------------
+
+    private fun lrcmux(q: Query): Found? {
+        val url = StringBuilder("https://api.lrcmux.dev/get?title=${Http.enc(q.title)}&level=word&format=json")
+        if (q.artist.isNotEmpty()) url.append("&artist=${Http.enc(q.artist)}")
+        if (q.album.isNotEmpty()) url.append("&album=${Http.enc(q.album)}")
+        if (q.durationSec > 0) url.append("&duration=${q.durationSec}")
+        val o = JSONObject(Http.get(url.toString()) ?: return null)
+        val meta = o.optJSONObject("meta")
+        val seconds = o.optJSONObject("track")?.optInt("duration", 0) ?: 0
+        if (q.durationSec > 0 && seconds > 0 && abs(seconds - q.durationSec) > 5) return null
+        val sourceName = meta?.optJSONObject("source")?.optStringOrNull("name")
+        val provider = if (sourceName != null) "lrcmux · $sourceName" else "lrcmux"
+        if (meta?.optBoolean("instrumental", false) == true) return Found(Lyrics.instrumental(provider), null, null)
+        val rows = o.optJSONArray("lines")?.takeIf { it.length() > 0 } ?: return null
+        if (meta == null || meta.optString("level") == "none") {
+            val text = (0 until rows.length()).joinToString("\n") { rows.optJSONObject(it)?.optString("text", "").orEmpty() }
+            val plain = Lyrics.plain(text, provider) ?: return null
+            return Found(plain, "txt", text)
+        }
+        val timed = ArrayList<LyricLine>(rows.length())
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: continue
+            val start = maxOf(0L, row.optLong("start", 0))
+            val words = row.optJSONArray("words")
+            if (words == null || words.length() == 0) {
+                timed += LyricLine(start, row.optString("text", "").trim())
+                continue
+            }
+            val b = LineBuilder()
+            for (j in 0 until words.length()) {
+                val w = words.optJSONObject(j) ?: continue
+                b.add(w.optString("text", ""), w.optLong("start", 0), w.optLong("end", 0))
+            }
+            timed += b.build(start)
+        }
+        if (timed.any { it.words != null }) {
+            val lyrics = Lyrics.fromTimed(timed, provider) ?: return null
+            return Found(lyrics, "ttml", TtmlWriter.write(timed))
+        }
+        // Line timing only: LRCMUX drops punctuation, so borrow it from LRCLIB's text when that matches.
+        val punctuated = lrclibHit(q)?.plain?.let { punctuate(timed, it) }
+        val lines = punctuated ?: timed
+        val lyrics = Lyrics.fromTimed(lines, if (punctuated != null) "$provider + LRCLIB" else provider) ?: return null
+        return Found(lyrics, "lrc", lrcText(lines))
+    }
+
+    private fun lrcText(lines: List<LyricLine>): String = lines.joinToString("\n") {
+        String.format(Locale.ROOT, "[%02d:%02d.%02d]%s", it.time / 60000, it.time / 1000 % 60, it.time % 1000 / 10, it.text)
+    }
+
+    /** Puts [plain]'s punctuation and capitalisation on [timed]; null unless nearly every word lines up. */
+    private fun punctuate(timed: List<LyricLine>, plain: String): List<LyricLine>? {
+        val tokens = ArrayList<String>()
+        val keys = ArrayList<String>()
+        for (row in plain.lines()) {
+            for (word in row.trim().split(WHITESPACE)) {
+                val key = wordKey(word)
+                if (key.isNotEmpty()) {
+                    tokens += word
+                    keys += key
+                }
+            }
+        }
+        if (keys.isEmpty()) return null
+        var pos = 0
+        var total = 0
+        var matched = 0
+        val out = timed.map { line ->
+            val sb = StringBuilder()
+            fun append(word: String) {
+                if (word.isEmpty()) return
+                if (sb.isNotEmpty()) sb.append(' ')
+                sb.append(word)
+            }
+            for (word in line.text.split(WHITESPACE)) {
+                val key = wordKey(word)
+                if (key.isEmpty()) {
+                    append(word)
+                    continue
+                }
+                total++
+                var hit = -1
+                for (j in pos until minOf(pos + ALIGN_WINDOW, keys.size)) {
+                    if (keys[j] == key) {
+                        hit = j
+                        break
+                    }
+                }
+                if (hit < 0) {
+                    append(word)
+                    continue
+                }
+                matched++
+                append(withCase(tokens[hit], word))
+                pos = hit + 1
+            }
+            LyricLine(line.time, sb.toString())
+        }
+        return if (total == 0 || matched < total * MIN_ALIGNED) null else out
+    }
+
+    private fun withCase(token: String, original: String): String {
+        val t = token.indexOfFirst { it.isLetter() }
+        val o = original.indexOfFirst { it.isLetter() }
+        if (t < 0 || o < 0) return token
+        val upper = original[o].isUpperCase()
+        val c = token[t]
+        if (c.isUpperCase() == upper) return token
+        return token.substring(0, t) + (if (upper) c.uppercaseChar() else c.lowercaseChar()) + token.substring(t + 1)
+    }
+
     // ---- shared -----------------------------------------------------------------------
 
     private fun ttmlFound(ttml: String?, label: String): Found? {
@@ -365,6 +479,9 @@ internal class LyricsSources(context: Context) {
         private val JWT = Regex("""eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+""")
         private val PARENTHESES = Regex("""\s*[(\[][^)\]]*[)\]]""")
         private val NOT_WORD = Regex("""[^\p{L}\p{N}]+""")
+        private val WHITESPACE = Regex("""\s+""")
+        private const val ALIGN_WINDOW = 4
+        private const val MIN_ALIGNED = 0.9f
 
         private val CENSOR = Regex("""\*{2,}|\p{L}\*""")
 

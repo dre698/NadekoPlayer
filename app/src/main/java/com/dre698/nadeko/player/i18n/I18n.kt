@@ -131,6 +131,8 @@ object I18n {
         "TTML, usually word-synced" to "TTML, biasanya selaras per kata",
         "TTML, word- or line-synced" to "TTML, selaras per kata atau per baris",
         "LRC, line-synced" to "LRC, selaras per baris",
+        "LRC, line-synced; per-word on some tracks" to "LRC, selaras per baris; per kata di beberapa lagu",
+        "JSON, word- or line-synced" to "JSON, selaras per kata atau baris",
         "Move up" to "Pindah ke atas",
         "Move down" to "Pindah ke bawah",
         "Prefer word-synced lyrics" to "Utamakan lirik per kata",

@@ -15,6 +15,7 @@ object LyricsSourceCatalog {
     const val BETTER_LYRICS = "better_lyrics"
     const val BINIMUM = "binimum"
     const val LYRICS_PLUS = "lyricsplus"
+    const val LRCMUX = "lrcmux"
     const val LRCLIB = "lrclib"
 
     /** Providers gated by the "Prefer word-synced lyrics" switch, which still turns TTML lookups off entirely. */
@@ -27,7 +28,8 @@ object LyricsSourceCatalog {
         Entry(BETTER_LYRICS, "Better Lyrics", "TTML, usually word-synced"),
         Entry(BINIMUM, "Binimum", "TTML, word- or line-synced"),
         Entry(LYRICS_PLUS, "LyricsPlus", "TTML, word- or line-synced"),
-        Entry(LRCLIB, "LRCLIB", "LRC, line-synced"),
+        Entry(LRCMUX, "LRCMUX", "JSON, word- or line-synced"),
+        Entry(LRCLIB, "LRCLIB", "LRC, line-synced; per-word on some tracks"),
     )
 
     val IDS: Set<String> = ENTRIES.map { it.id }.toSet()
