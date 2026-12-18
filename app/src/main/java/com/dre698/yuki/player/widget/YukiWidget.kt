@@ -42,6 +42,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import androidx.media3.common.Player
 import com.dre698.yuki.player.MainActivity
 import com.dre698.yuki.player.R
