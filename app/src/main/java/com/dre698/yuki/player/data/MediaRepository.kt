@@ -1,0 +1,135 @@
+package com.dre698.yuki.player.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.provider.MediaStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+
+internal fun folderOf(path: String?): String? = path?.substringBeforeLast('/', "")?.ifEmpty { null }
+
+internal fun isInside(folder: String, parent: String): Boolean = folder == parent || folder.startsWith("$parent/")
+
+class MediaRepository(
+    private val context: Context,
+    private val settings: AppSettings,
+    private val downloads: DownloadStore,
+) {
+
+    private val _songs = MutableStateFlow<List<Song>>(emptyList())
+    val songs: StateFlow<List<Song>> = _songs
+
+    /** Everything found on the device; [songs] is this without the excluded folders. */
+    private val _scanned = MutableStateFlow<List<Song>>(emptyList())
+    val scanned: StateFlow<List<Song>> = _scanned
+
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded
+
+    private fun artistsOf(artist: String, title: String): List<String> = ArtistSplit.collect(
+        rawArtist = artist,
+        title = title,
+        delimiters = settings.artistDelimiters.flow.value,
+        words = settings.artistWordDelimiters.flow.value,
+        extractFromTitle = settings.artistFromTitle.flow.value,
+    )
+
+    /** Re-applies the artist separators to the songs already loaded. */
+    suspend fun resplit(): List<Song> = withContext(Dispatchers.Default) {
+        _scanned.value = _scanned.value.map { it.copy(artists = artistsOf(it.artist, it.title)) }
+        publish()
+    }
+
+    /** Re-applies the excluded folders without scanning again. */
+    suspend fun refilter(): List<Song> = withContext(Dispatchers.Default) { publish() }
+
+    private fun publish(): List<Song> {
+        val excluded = settings.excludedFolders.flow.value
+        val visible = _scanned.value.filter { song ->
+            val folder = folderOf(song.path)
+            folder == null || excluded.none { isInside(folder, it) }
+        }
+        _songs.value = visible
+        return visible
+    }
+
+    suspend fun refresh(): List<Song> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Song>()
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.YEAR,
+        )
+        // Downloaded songs are always listed: the scanner can fail to read the length of a fragmented m4a.
+        val downloaded = downloads.ids()
+        val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000)" +
+            if (downloaded.isEmpty()) "" else " OR ${MediaStore.Audio.Media._ID} IN (${downloaded.joinToString(",")})"
+        context.contentResolver.query(collection, projection, selection, null, null)?.use { c ->
+            val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val iArtist = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val iAlbumId = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val iDuration = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+            val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+            while (c.moveToNext()) {
+                val id = c.getLong(iId)
+                val title = c.getString(iTitle).orUnknown("Unknown title")
+                val artist = c.getString(iArtist).orUnknown("Unknown artist")
+                var song = Song(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = c.getString(iAlbum).orUnknown("Unknown album"),
+                    albumId = c.getLong(iAlbumId),
+                    durationMs = c.getLong(iDuration),
+                    uri = ContentUris.withAppendedId(collection, id),
+                    path = c.getString(iData),
+                    trackNo = c.getInt(iTrack) % 1000,
+                    artists = artistsOf(artist, title),
+                    addedAt = c.getLong(iAdded),
+                    year = c.getInt(iYear),
+                )
+                // Downloaded files carry no tags or cover: use what YouTube Music said about them.
+                downloads.meta(id)?.let { m ->
+                    song = song.copy(
+                        title = m.title,
+                        artist = m.artist,
+                        artists = m.artists.ifEmpty { artistsOf(m.artist, m.title) },
+                        album = m.album.ifEmpty { m.title },
+                        albumId = DOWNLOAD_ALBUM_BASE + (kotlin.math.abs((m.album.ifEmpty { m.videoId }).hashCode().toLong())),
+                        artUrl = m.artUrl,
+                        durationMs = if (song.durationMs > 0) song.durationMs else m.durationMs,
+                    )
+                }
+                out += song
+            }
+        }
+        out.sortBy { it.title.lowercase() }
+        _scanned.value = out
+        val visible = publish()
+        _loaded.value = true
+        visible
+    }
+
+    private companion object {
+        /** Album ids of downloaded songs, kept clear of the ids MediaStore hands out. */
+        const val DOWNLOAD_ALBUM_BASE = 1_000_000_000_000L
+    }
+
+    private fun String?.orUnknown(fallback: String): String =
+        if (this.isNullOrBlank() || this == "<unknown>") fallback else this
+}

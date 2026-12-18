@@ -13,11 +13,11 @@ val gitSha = gitOutput("rev-parse", "HEAD") ?: ""
 val gitVersionName = gitOutput("describe", "--tags", "--always", "--abbrev=0")?.ifEmpty { null } ?: "dev"
 
 android {
-    namespace = "com.dre698.nadeko.player"
+    namespace = "com.dre698.yuki.player"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.dre698.nadeko.player"
+        applicationId = "com.dre698.yuki.player"
         minSdk = 26
         targetSdk = 37
         versionCode = gitCommitCount

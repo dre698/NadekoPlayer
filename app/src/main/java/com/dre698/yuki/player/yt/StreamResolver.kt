@@ -1,0 +1,313 @@
+package com.dre698.yuki.player.yt
+
+import android.util.Log
+import org.json.JSONObject
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import com.dre698.yuki.player.stream.StreamFormat
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+
+/** Turns a video id into a direct audio URL with NewPipeExtractor. URLs expire, so they are cached for a few hours only. */
+object StreamResolver {
+    private const val TTL_MS = 4L * 3600 * 1000
+    private const val TAG = "StreamResolver"
+    /** Set once at startup; lets requests carry the signed-in account so YouTube skips the bot check. */
+    @Volatile var auth: YtAuth? = null
+
+    fun clearCache() = cache.clear()
+    private const val FIREFOX_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    private val cache = ConcurrentHashMap<String, Pair<Resolved, Long>>()
+    private const val UNCAPPED = Int.MAX_VALUE
+
+    /** Cache key: a capped (low quality) stream of a song is not the same stream as its best one. */
+    private fun keyOf(videoId: String, maxKbps: Int) = if (maxKbps == UNCAPPED) videoId else "$videoId@$maxKbps"
+
+    @Volatile private var ready = false
+
+    private fun init() {
+        if (ready) return
+        synchronized(this) {
+            if (!ready) {
+                NewPipe.init(HttpDownloader)
+                ready = true
+            }
+        }
+    }
+
+    class Resolved(val url: String, val userAgent: String, val format: StreamFormat? = null)
+
+    private class ClientSpec(
+        val name: String,
+        val id: String,
+        val version: String,
+        val ua: String,
+        val extra: JSONObject.() -> Unit,
+        val embed: Boolean = false,
+        val useAuth: Boolean = false,
+    )
+
+    private val clients = listOf(
+        // Only client that still accepts the signed-in account without a PO token; skipped when logged out.
+        ClientSpec(
+            "TVHTML5", "7", "7.20250312.16.00",
+            "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+            {},
+            useAuth = true,
+        ),
+        ClientSpec(
+            "ANDROID_VR", "28", "1.60.19",
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            { put("deviceMake", "Oculus"); put("deviceModel", "Quest 3"); put("androidSdkVersion", 32); put("osName", "Android"); put("osVersion", "12L") },
+        ),
+        ClientSpec(
+            "ANDROID_MUSIC", "21", "7.27.52",
+            "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 11) gzip",
+            { put("androidSdkVersion", 30); put("osName", "Android"); put("osVersion", "11") },
+        ),
+        ClientSpec(
+            "IOS", "5", "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            { put("deviceMake", "Apple"); put("deviceModel", "iPhone16,2"); put("osName", "iPhone"); put("osVersion", "18.3.2.22D82") },
+        ),
+        ClientSpec("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "85", "2.0", FIREFOX_UA, {}, embed = true),
+    )
+
+    private const val COOLDOWN_MS = 10L * 60 * 1000
+    private val locks = ConcurrentHashMap<String, Any>()
+    /** Clients that were refused for the whole account/device (bot check, 4xx) are skipped for a while. */
+    private val cooldown = ConcurrentHashMap<String, Long>()
+    private val prefetcher = java.util.concurrent.Executors.newFixedThreadPool(2)
+
+    private fun cached(key: String): Resolved? =
+        cache[key]?.takeIf { (_, at) -> System.currentTimeMillis() - at < TTL_MS }?.first
+
+    /** Resolves in the background so the URL is ready when the song is reached. Errors are ignored. */
+    fun prefetch(videoId: String, maxKbps: Int = UNCAPPED) {
+        if (cached(keyOf(videoId, maxKbps)) != null) return
+        prefetcher.execute { runCatching { resolve(videoId, maxKbps) } }
+    }
+
+    /**
+     * One resolve per id at a time: playback waits for a running prefetch instead of repeating it.
+     * [maxKbps] picks the best stream at or below that bitrate (the lowest one when none fits).
+     */
+    fun resolve(videoId: String, maxKbps: Int = UNCAPPED): Resolved {
+        val key = keyOf(videoId, maxKbps)
+        cached(key)?.let { return it }
+        synchronized(locks.getOrPut(key) { Any() }) {
+            cached(key)?.let { return it }
+            return resolveUncached(videoId, maxKbps)
+        }
+    }
+
+    private fun resolveUncached(videoId: String, maxKbps: Int): Resolved {
+        val cacheKey = keyOf(videoId, maxKbps)
+        val reasons = StringBuilder()
+        val loggedIn = auth?.cookie?.isNotEmpty() == true
+        for (c in clients) {
+            if (c.useAuth && !loggedIn) continue
+            val key = "${c.name}:$loggedIn"
+            if ((cooldown[key] ?: 0L) > System.currentTimeMillis()) continue
+            lastReason.remove()
+            val result = runCatching { resolveInnerTube(videoId, c, maxKbps) }
+            val r = result.getOrNull()?.takeIf { probe(it) }
+            if (r != null) {
+                cache[cacheKey] = r to System.currentTimeMillis()
+                return r
+            }
+            val why = result.exceptionOrNull()?.toString() ?: lastReason.get() ?: "stream rejected (probe)"
+            Log.w(TAG, "${c.name} failed for $videoId: $why")
+            if (result.exceptionOrNull() == null && (why.contains("LOGIN_REQUIRED") || why.startsWith("http 4"))) {
+                cooldown[key] = System.currentTimeMillis() + COOLDOWN_MS
+            }
+            reasons.append(c.name).append(": ").append(why).append("; ")
+        }
+        try {
+            init()
+            val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+            val all = info.audioStreams.filter { it.isUrl }
+            // NewPipe reports the average bitrate in kbps. Under a cap: the best that fits, then the rest from the lowest up.
+            val candidates = if (maxKbps == UNCAPPED) {
+                all.sortedByDescending { it.averageBitrate }
+            } else {
+                val (fits, over) = all.partition { it.averageBitrate in 1..maxKbps }
+                fits.sortedByDescending { it.averageBitrate } + over.sortedBy { it.averageBitrate }
+            }
+            if (candidates.isEmpty()) throw IOException("No audio stream for $videoId")
+            var found: Resolved? = null
+            for (a in candidates.take(4)) {
+                val cand = Resolved(a.content, FIREFOX_UA, StreamFormat(codec = codecLabel(a.format?.suffix.orEmpty()), kbps = a.averageBitrate.takeIf { it > 0 }))
+                if (probe(cand)) { found = cand; break }
+                Log.w(TAG, "NewPipe stream rejected for $videoId: ${lastReason.get()}")
+            }
+            val r = found ?: throw IOException("stream rejected (probe)")
+            cache[cacheKey] = r to System.currentTimeMillis()
+            return r
+        } catch (e: Exception) {
+            Log.w(TAG, "NewPipe failed for $videoId: $e")
+            throw IOException("Cannot resolve $videoId. $reasons NewPipe: $e", e)
+        }
+    }
+
+    private val lastReason = ThreadLocal<String>()
+
+    /**
+     * Many resolved URLs (no PO token) pass a tiny range request but are refused with 403 once the player
+     * asks the way it really does ("bytes=0-"). Probe the same way so such URLs are rejected here and the
+     * next client/stream is tried, instead of failing at playback time.
+     */
+    private fun probe(r: Resolved): Boolean = try {
+        val c = URL(r.url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8_000
+            c.readTimeout = 8_000
+            c.setRequestProperty("User-Agent", r.userAgent)
+            c.setRequestProperty("Accept-Encoding", "identity")
+            c.setRequestProperty("Range", "bytes=0-")
+            val code = c.responseCode
+            if (code !in 200..206) lastReason.set("probe http $code")
+            code in 200..206
+        } finally {
+            c.disconnect()
+        }
+    } catch (e: Exception) {
+        lastReason.set("probe ${e.javaClass.simpleName}")
+        false
+    }
+
+    private fun resolveInnerTube(videoId: String, spec: ClientSpec, maxKbps: Int): Resolved? {
+        val client = JSONObject()
+            .put("clientName", spec.name)
+            .put("clientVersion", spec.version)
+            .put("hl", "en")
+            .put("gl", "US")
+        spec.extra(client)
+        val context = JSONObject().put("client", client)
+        if (spec.embed) context.put("thirdParty", JSONObject().put("embedUrl", "https://www.youtube.com/"))
+        val body = JSONObject()
+            .put("videoId", videoId)
+            .put("contentCheckOk", true)
+            .put("racyCheckOk", true)
+            .put("context", context)
+        val c = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("User-Agent", spec.ua)
+            c.setRequestProperty("X-YouTube-Client-Name", spec.id)
+            c.setRequestProperty("X-YouTube-Client-Version", spec.version)
+            if (spec.useAuth) {
+                val a = auth
+                if (a != null && a.cookie.isNotEmpty()) {
+                    val origin = "https://www.youtube.com"
+                    c.setRequestProperty("Cookie", a.cookie)
+                    a.authorization(origin)?.let { c.setRequestProperty("Authorization", it) }
+                    c.setRequestProperty("Origin", origin)
+                    c.setRequestProperty("X-Origin", origin)
+                    c.setRequestProperty("X-Goog-AuthUser", "0")
+                }
+            }
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            if (code !in 200..299) {
+                lastReason.set("http $code")
+                return null
+            }
+            val root = JSONObject(c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8))
+            val status = root.optJSONObject("playabilityStatus")
+            if (status?.optString("status") != "OK") {
+                lastReason.set("${status?.optString("status")} ${status?.optString("reason")}")
+                return null
+            }
+            val formats = root.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+            if (formats == null) {
+                lastReason.set("no streamingData")
+                return null
+            }
+            val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+                .filter { it.optString("mimeType").startsWith("audio/") && it.optString("url").isNotEmpty() }
+            val best = pickFormat(audio, maxKbps)
+            if (best == null) {
+                lastReason.set("no direct audio url (ciphered)")
+                return null
+            }
+            return Resolved(best.optString("url"), spec.ua, formatOf(best))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Average bitrate in kbps; the peak `bitrate` stands in when YouTube states no average. */
+    private fun kbpsOf(f: JSONObject): Int = (f.optInt("averageBitrate").takeIf { it > 0 } ?: f.optInt("bitrate")) / 1000
+
+    /** Uncapped: the highest bitrate. Capped: the highest that fits, else the lowest there is. */
+    private fun pickFormat(audio: List<JSONObject>, maxKbps: Int): JSONObject? {
+        if (maxKbps == UNCAPPED) return audio.maxByOrNull { it.optInt("bitrate") }
+        return audio.filter { kbpsOf(it) in 1..maxKbps }.maxByOrNull { kbpsOf(it) } ?: audio.minByOrNull { kbpsOf(it) }
+    }
+
+    private fun formatOf(f: JSONObject): StreamFormat = StreamFormat(
+        codec = codecLabel(f.optString("mimeType")),
+        kbps = kbpsOf(f).takeIf { it > 0 },
+        sampleRateHz = f.optString("audioSampleRate").toIntOrNull(),
+    )
+
+    private fun codecLabel(raw: String): String? {
+        val s = raw.lowercase()
+        return when {
+            s.isBlank() -> null
+            "opus" in s -> "OPUS"
+            "mp4a" in s || "aac" in s -> "AAC"
+            "vorbis" in s -> "VORBIS"
+            "flac" in s -> "FLAC"
+            "m4a" in s -> "AAC"
+            "webm" in s -> "OPUS"
+            "mp3" in s || "mpeg" in s -> "MP3"
+            else -> s.substringAfter("audio/").substringBefore(';').uppercase().ifEmpty { null }
+        }
+    }
+
+    private object HttpDownloader : Downloader() {
+        override fun execute(request: Request): Response {
+            val c = URL(request.url()).openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = request.httpMethod()
+                c.connectTimeout = 15_000
+                c.readTimeout = 20_000
+                c.setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0",
+                )
+                for ((k, values) in request.headers()) {
+                    c.setRequestProperty(k, values.firstOrNull().orEmpty())
+                    for (v in values.drop(1)) c.addRequestProperty(k, v)
+                }
+                StreamResolver.auth?.takeIf { it.cookie.isNotEmpty() && request.url().contains("youtube.com") }?.let {
+                    c.setRequestProperty("Cookie", it.cookie)
+                }
+                request.dataToSend()?.let {
+                    c.doOutput = true
+                    c.outputStream.use { out -> out.write(it) }
+                }
+                val code = c.responseCode
+                if (code == 429) throw ReCaptchaException("reCaptcha challenge requested", request.url())
+                val stream = if (code in 200..399) c.inputStream else c.errorStream
+                val body = stream?.use { it.readBytes() }?.toString(Charsets.UTF_8).orEmpty()
+                return Response(code, c.responseMessage.orEmpty(), c.headerFields.filterKeys { it != null }, body, c.url.toString())
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+}

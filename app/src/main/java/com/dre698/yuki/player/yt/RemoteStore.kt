@@ -1,0 +1,81 @@
+package com.dre698.yuki.player.yt
+
+import android.content.Context
+import android.net.Uri
+import com.dre698.yuki.player.data.Song
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+
+/** Negative, stable id derived from the video id, so remote songs fit the Long ids used everywhere else. */
+fun ytId(videoId: String): Long {
+    val d = MessageDigest.getInstance("MD5").digest(videoId.toByteArray())
+    var v = 0L
+    for (i in 0 until 7) v = (v shl 8) or (d[i].toLong() and 0xFF)
+    return -(v + 1)
+}
+
+fun remoteSong(videoId: String, title: String, artists: List<String>, album: String, durationMs: Long, artUrl: String?) = Song(
+    id = ytId(videoId),
+    title = title,
+    artist = artists.joinToString(", "),
+    album = album,
+    albumId = 0,
+    durationMs = durationMs,
+    uri = Uri.parse("ytm://v/$videoId"),
+    path = null,
+    trackNo = 0,
+    artists = artists,
+    artUrl = artUrl,
+    videoId = videoId,
+)
+
+/** Remote songs seen so far, so queues, playlists and the restored last queue still resolve after a restart. */
+class RemoteStore(context: Context) {
+    private val file = File(context.filesDir, "remote_songs.json")
+    private val songs = LinkedHashMap<Long, Song>()
+
+    init {
+        runCatching {
+            val arr = JSONArray(file.readText())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val a = o.getJSONArray("artists")
+                val s = remoteSong(
+                    o.getString("v"), o.getString("t"), List(a.length()) { a.getString(it) },
+                    o.optString("al"), o.optLong("d"), o.optString("u").ifEmpty { null },
+                )
+                songs[s.id] = s
+            }
+        }
+    }
+
+    @Synchronized
+    fun all(): List<Song> = songs.values.toList()
+
+    /** The remote song with this video id, for looking its title and artists up when a stream is resolved. */
+    @Synchronized
+    fun byVideo(videoId: String): Song? = songs[ytId(videoId)]
+
+    @Synchronized
+    fun add(list: List<Song>) {
+        for (s in list) {
+            songs.remove(s.id)
+            songs[s.id] = s
+        }
+        while (songs.size > MAX) songs.remove(songs.keys.first())
+        runCatching {
+            val arr = JSONArray()
+            songs.values.forEach { s ->
+                arr.put(
+                    JSONObject().put("v", s.videoId).put("t", s.title).put("artists", JSONArray(s.artists))
+                        .put("al", s.album).put("d", s.durationMs).put("u", s.artUrl ?: "")
+                )
+            }
+            file.writeText(arr.toString())
+        }
+    }
+
+    private companion object { const val MAX = 3000 }
+}

@@ -37,7 +37,7 @@ jobs:
           SHORT=$(echo "$GITHUB_SHA" | cut -c1-7)
           VERSION=$(git describe --tags --always --abbrev=0)
           COUNT=$(git rev-list --count HEAD)
-          OUT="NadekoPlayer-${VERSION}-${COUNT}.apk"
+          OUT="YukiPlayer-${VERSION}-${COUNT}.apk"
           mv app/build/outputs/apk/release/*.apk "$OUT"
           echo "file=$OUT" >> "$GITHUB_OUTPUT"
           echo "short=$SHORT" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
             -F chat_id="$CHAT_ID" \
             -F message_thread_id="$THREAD_ID" \
             -F document=@"${{ steps.apk.outputs.file }}" \
-            -F caption="Nadeko Player ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.count }})
+            -F caption="Yuki Player ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.count }})
           ${FIRST_LINE}" \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument"
 
@@ -89,5 +89,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NadekoPlayer
+          name: YukiPlayer
           path: ${{ steps.apk.outputs.file }}

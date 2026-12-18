@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NadekoPlayer"
+rootProject.name = "YukiPlayer"
 include(":app")
