@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
+import com.dre698.nadeko.player.ui.screens.EqualizerScreen
 import com.dre698.nadeko.player.ui.screens.ExcludedFoldersScreen
 import com.dre698.nadeko.player.ui.screens.LyricsSourceOrderScreen
 import com.dre698.nadeko.player.ui.screens.YtAlbumScreen
@@ -136,6 +137,7 @@ private sealed interface Detail {
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
     data object LyricsSourceOrder : Detail
+    data object Equalizer : Detail
     /** The YouTube pages remember the page they were opened from, so back from an album returns to its artist. */
     data class OfYt(val id: String, val title: String, val from: Detail? = null) : Detail
     data class OfYtAlbum(val id: String, val title: String, val from: Detail? = null) : Detail
@@ -146,7 +148,7 @@ private sealed interface Detail {
 private val Detail?.depth: Int
     get() = when (this) {
         null -> 0
-        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder -> 2
+        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder, Detail.Equalizer -> 2
         is Detail.OfYt -> 1 + from.depth
         is Detail.OfYtAlbum -> 1 + from.depth
         is Detail.OfYtArtist -> 1 + from.depth
@@ -462,11 +464,13 @@ private fun MainContent() {
                     onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
                     onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
                     onOpenLyricsSourceOrder = { detail = Detail.LyricsSourceOrder },
+                    onOpenEqualizer = { detail = Detail.Equalizer },
                     onBack = { detail = null },
                 )
                 d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.LyricsSourceOrder -> LyricsSourceOrderScreen(bottomPadding) { detail = Detail.Settings }
+                d is Detail.Equalizer -> EqualizerScreen(bottomPadding) { detail = Detail.Settings }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }

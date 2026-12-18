@@ -85,6 +85,14 @@ class AppSettings(context: Context) {
     /** Pause when headphones are unplugged or the Bluetooth device disconnects. */
     val pauseOnUnplug = BoolPref(prefs, "pause_on_unplug", true)
     val skipSilence = BoolPref(prefs, "skip_silence", false)
+
+    /** Equalizer on/off, the seven band gains in dB (comma separated, see EqStore), and the saved custom presets as JSON. */
+    val eqEnabled = BoolPref(prefs, "eq_enabled", false)
+    val eqBands = StringPref(prefs, "eq_bands", "0.0,0.0,0.0,0.0,0.0,0.0,0.0")
+    val eqCustomPresets = StringPref(prefs, "eq_custom_presets", "{}")
+
+    /** "sliders", "graph" or "hybrid". */
+    val eqViewMode = StringPref(prefs, "eq_view_mode", "hybrid")
     val hapticFeedback = BoolPref(prefs, "haptic_feedback", true)
 
     /** The chip with sample rate, bitrate and codec under the seek bar. */

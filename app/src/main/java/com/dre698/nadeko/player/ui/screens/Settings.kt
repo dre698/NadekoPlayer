@@ -78,6 +78,7 @@ fun SettingsScreen(
     onOpenArtistSeparators: () -> Unit,
     onOpenExcludedFolders: () -> Unit,
     onOpenLyricsSourceOrder: () -> Unit,
+    onOpenEqualizer: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -198,6 +199,7 @@ fun SettingsScreen(
         Section(tr("Playback")) {
             SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug)
             SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence)
+            ActionRow(tr("Equalizer"), tr("Shape the sound with a seven-band equalizer"), onOpenEqualizer)
         }
 
         Section(tr("Behavior")) {

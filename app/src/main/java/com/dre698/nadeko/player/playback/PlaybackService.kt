@@ -22,13 +22,21 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.dre698.nadeko.player.playback.eq.EqualizerProcessor
+import com.dre698.nadeko.player.playback.eq.EqStore
+import com.dre698.nadeko.player.playback.eq.manualCurve
+import kotlinx.coroutines.flow.combine
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private val equalizer = EqualizerProcessor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -48,7 +56,20 @@ class PlaybackService : MediaSessionService() {
                     .build()
             } else spec
         }
-        val player = ExoPlayer.Builder(this)
+        // The equalizer sits first in the sink's processor chain, ahead of the silence skipper.
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioOutputPlaybackParams: Boolean,
+            ): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessorChain(DefaultAudioSink.DefaultAudioProcessorChain(equalizer))
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSource))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -102,6 +123,10 @@ class PlaybackService : MediaSessionService() {
         val settings = (application as NadekoApp).settings
         scope.launch { settings.pauseOnUnplug.flow.collect { player.setHandleAudioBecomingNoisy(it) } }
         scope.launch { settings.skipSilence.flow.collect { player.setSkipSilenceEnabled(it) } }
+        scope.launch {
+            combine(settings.eqEnabled.flow, settings.eqBands.flow) { on, bands -> on to bands }
+                .collect { (on, bands) -> equalizer.setTuning(on, manualCurve(EqStore.parseBands(bands))) }
+        }
         session = MediaSession.Builder(this, WrappingNextPlayer(player)).build()
     }
 
