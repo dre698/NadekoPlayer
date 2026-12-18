@@ -26,6 +26,7 @@ object I18n {
         "Playlists" to "Playlist",
         "Genres" to "Genre",
         "Edit tags" to "Edit tag",
+        "Fresh every day" to "Baru setiap hari",
         "Song info" to "Info lagu",
         "Source" to "Sumber",
         "Format" to "Format",

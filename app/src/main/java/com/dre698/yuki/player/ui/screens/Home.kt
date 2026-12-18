@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.TextButton
+import com.dre698.yuki.player.data.DailyMix
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
@@ -57,7 +59,6 @@ import java.util.Locale
 import kotlin.random.Random
 
 private const val MIX_SIZE = 20
-private const val DAILY_SIZE = 25
 private const val DAILY_PREVIEW = 5
 private const val RECENT_SIZE = 12
 
@@ -73,9 +74,12 @@ fun HomeTab(
     actions: LibraryActions,
     bottomPadding: Dp,
     onOpenStats: () -> Unit,
+    onOpenDailyMix: () -> Unit,
+    onOpenRecent: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val app = LocalContext.current.yuki
+    val context = LocalContext.current
+    val app = context.yuki
     val plays by app.history.plays.collectAsStateWithLifecycle()
     val streak by app.history.streak.collectAsStateWithLifecycle()
 
@@ -89,14 +93,8 @@ fun HomeTab(
         val favourites = plays.sortedByDescending { it.count }.mapNotNull { byId[it.id] }.take(8)
         (favourites + pool.shuffled(Random(day))).distinctBy { it.id }.take(MIX_SIZE).shuffled(Random(day + 1))
     }
-    val dailyMix = remember(yourMix, pool, plays, day) {
-        val taken = yourMix.map { it.id }.toSet()
-        val heard = plays.map { it.id }.toSet()
-        val fresh = pool.filter { it.id !in taken }
-        (fresh.filter { it.id !in heard }.shuffled(Random(day * 31 + 7)) + fresh.shuffled(Random(day * 17 + 3)))
-            .distinctBy { it.id }
-            .take(DAILY_SIZE)
-    }
+    // Kept for the whole day, so it doesn't reshuffle every time a song is played.
+    val dailyMix = remember(pool) { DailyMix.get(context, pool, plays, app.history.today()) }
     val totalPlays = plays.sumOf { it.count }
     val totalMs = remember(plays, byId) { plays.sumOf { it.ms + (byId[it.id]?.durationMs ?: 0L) * it.base } }
     // The song with the most listening time (plays from before time tracking count by song length).
@@ -166,7 +164,7 @@ fun HomeTab(
             if (recent.isNotEmpty()) {
                 item(key = "recent") {
                     Column {
-                        SectionTitle(tr("Recently played"))
+                        SectionHeader(tr("Recently played"), onOpenRecent)
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             itemsIndexed(recent, key = { _, s -> s.id }) { index, song ->
                                 RecentCard(song) { actions.onPlay(recent, index) }
@@ -181,6 +179,7 @@ fun HomeTab(
                     Column {
                         Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle(tr("Daily mix"), Modifier.weight(1f))
+                            TextButton(onClick = onOpenDailyMix) { Text(tr("See all")) }
                             FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { actions.onPlay(dailyMix, 0) }, modifier = Modifier.height(48.dp)) {
                                 Icon(Icons.Rounded.PlayArrow, null)
                                 Spacer(Modifier.width(8.dp))
@@ -201,6 +200,14 @@ fun HomeTab(
                 item(key = "stats") { StatsCard(totalPlays, totalMs, streak, topSong, weekMs, onOpenStats) }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String, onMore: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle(text, Modifier.weight(1f))
+        TextButton(onClick = onMore) { Text(tr("See all")) }
     }
 }
 

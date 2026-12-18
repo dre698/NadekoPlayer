@@ -118,6 +118,8 @@ import com.dre698.yuki.player.ui.screens.AddToPlaylistDialog
 import com.dre698.yuki.player.ui.screens.AlbumsTab
 import com.dre698.yuki.player.ui.screens.ArtistDetailScreen
 import com.dre698.yuki.player.ui.screens.ArtistsTab
+import com.dre698.yuki.player.ui.screens.DailyMixScreen
+import com.dre698.yuki.player.ui.screens.RecentlyPlayedScreen
 import com.dre698.yuki.player.ui.components.SongInfoSheet
 import com.dre698.yuki.player.ui.components.TagEditorDialog
 import com.dre698.yuki.player.ui.screens.FoldersTab
@@ -150,6 +152,8 @@ private sealed interface Detail {
     /** One page of settings, opened from the list on [Settings]. */
     data class SettingsPage(val category: SettingsCategory) : Detail
     data object Stats : Detail
+    data object DailyMix : Detail
+    data object Recent : Detail
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
     data object LyricsSourceOrder : Detail
@@ -512,6 +516,8 @@ private fun MainContent() {
                 d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = d.from }
                 d is Detail.OfYtAlbum -> YtAlbumScreen(d.id, d.title, current?.id, playing, actions, bottomPadding, { openYt(it) }) { detail = d.from }
                 d is Detail.OfYtArtist -> YtArtistScreen(d.id, d.name, current?.id, playing, actions, bottomPadding, { openYt(it) }) { detail = d.from }
+                d is Detail.DailyMix -> DailyMixScreen(songs, current?.id, playing, actions, bottomPadding) { detail = null }
+                d is Detail.Recent -> RecentlyPlayedScreen(songs, current?.id, playing, actions, bottomPadding) { detail = null }
                 d is Detail.Stats -> StatsScreen(songs, current?.id, actions, bottomPadding) { detail = null }
                 d is Detail.Settings -> SettingsScreen(
                     bottomPadding,
@@ -546,6 +552,8 @@ private fun MainContent() {
                 shownTab == 0 -> HomeTab(
                     songs, current?.id, playing, actions, bottomPadding,
                     onOpenStats = { detail = Detail.Stats },
+                    onOpenDailyMix = { detail = Detail.DailyMix },
+                    onOpenRecent = { detail = Detail.Recent },
                 ) { detail = Detail.Settings }
                 shownTab == 1 -> YtTab(bottomPadding, current?.id, playing, actions) { openYt(it) }
                 else -> LibraryScreen(
