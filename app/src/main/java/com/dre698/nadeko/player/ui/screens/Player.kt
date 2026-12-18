@@ -760,9 +760,10 @@ private fun SeekSection(song: Song?) {
     val position by controller.positionMs.collectAsStateWithLifecycle()
     val duration by controller.durationMs.collectAsStateWithLifecycle()
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
-    val info by produceState<String?>(null, song?.id) {
+    val showInfo by context.nadeko.settings.showFileInfo.flow.collectAsStateWithLifecycle()
+    val info by produceState<String?>(null, song?.id, showInfo) {
         value = null
-        value = song?.let { withContext(Dispatchers.IO) { audioInfo(context, it) } }
+        if (showInfo) value = song?.let { withContext(Dispatchers.IO) { audioInfo(context, it) } }
     }
     Column(Modifier.fillMaxWidth()) {
         WavySeekBar(

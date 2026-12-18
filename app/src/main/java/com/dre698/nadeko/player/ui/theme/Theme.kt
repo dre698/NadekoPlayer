@@ -1,5 +1,6 @@
 package com.dre698.nadeko.player.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,10 +10,13 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.nadeko.player.nadeko
@@ -30,13 +34,25 @@ internal val ExpressiveShapes = Shapes(
     extraLarge = RoundedCornerShape(40.dp),
 )
 
+/** Whether the app is dark: the theme setting, or the system when that is on "system". */
+@Composable
+fun appDarkTheme(): Boolean {
+    val mode by LocalContext.current.nadeko.settings.themeMode.flow.collectAsStateWithLifecycle()
+    return when (mode) {
+        "light" -> false
+        "dark" -> true
+        else -> isSystemInDarkTheme()
+    }
+}
+
 /** Color scheme generated with Material Color Utilities (2025 spec). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NadekoTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val settings = context.nadeko.settings
-    val dark = isSystemInDarkTheme()
+    val dark = appDarkTheme()
+    val amoled by settings.amoledBlack.flow.collectAsStateWithLifecycle()
     val dynamic by settings.dynamicColor.flow.collectAsStateWithLifecycle()
 
     val seed = if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -44,13 +60,33 @@ fun NadekoTheme(content: @Composable () -> Unit) {
     } else {
         FallbackSeed
     }
-    val scheme = remember(seed, dark) {
+    val base = remember(seed, dark) {
         dynamicColorScheme(
             seedColor = seed,
             isDark = dark,
             style = PaletteStyle.TonalSpot,
             specVersion = ColorSpec.SpecVersion.SPEC_2025,
         )
+    }
+    val scheme = remember(base, dark, amoled) {
+        if (dark && amoled) {
+            base.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+            )
+        } else base
+    }
+    // The system bars follow the app theme, which can differ from the system one.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
     }
     MaterialExpressiveTheme(
         colorScheme = scheme,

@@ -2,6 +2,12 @@ package com.dre698.nadeko.player.playback
 
 import android.content.Intent
 import android.net.Uri
+import com.dre698.nadeko.player.NadekoApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
@@ -23,6 +29,7 @@ import androidx.media3.session.MediaSessionService
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -92,6 +99,9 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         })
+        val settings = (application as NadekoApp).settings
+        scope.launch { settings.pauseOnUnplug.flow.collect { player.setHandleAudioBecomingNoisy(it) } }
+        scope.launch { settings.skipSilence.flow.collect { player.setSkipSilenceEnabled(it) } }
         session = MediaSession.Builder(this, WrappingNextPlayer(player)).build()
     }
 
@@ -105,6 +115,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.run {
             player.release()
             release()

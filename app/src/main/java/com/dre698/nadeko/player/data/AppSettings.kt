@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 class BoolPref(private val prefs: SharedPreferences, private val key: String, default: Boolean) {
     private val _flow = MutableStateFlow(prefs.getBoolean(key, default))
@@ -72,6 +73,20 @@ class AppSettings(context: Context) {
     val aiModel = StringPref(prefs, "ai_model", "")
     val aiBaseUrl = StringPref(prefs, "ai_base_url", "https://api.openai.com/v1")
 
+    /** "system", "light" or "dark". */
+    val themeMode = StringPref(prefs, "theme_mode", "system")
+
+    /** Pure black backgrounds in the dark theme. */
+    val amoledBlack = BoolPref(prefs, "amoled_black", false)
+
+    /** Pause when headphones are unplugged or the Bluetooth device disconnects. */
+    val pauseOnUnplug = BoolPref(prefs, "pause_on_unplug", true)
+    val skipSilence = BoolPref(prefs, "skip_silence", false)
+    val hapticFeedback = BoolPref(prefs, "haptic_feedback", true)
+
+    /** The chip with sample rate, bitrate and codec under the seek bar. */
+    val showFileInfo = BoolPref(prefs, "show_file_info", true)
+
     val dynamicColor = BoolPref(prefs, "dynamic_color", true)
     val albumTheme = BoolPref(prefs, "album_theme", true)
     val coverCarousel = BoolPref(prefs, "cover_carousel", true)
@@ -120,4 +135,38 @@ class AppSettings(context: Context) {
     val artistDelimiters = StringListPref(prefs, "artist_delimiters", ArtistSplit.DEFAULT_DELIMITERS)
     val artistWordDelimiters = StringListPref(prefs, "artist_word_delimiters", ArtistSplit.DEFAULT_WORDS)
     val artistFromTitle = BoolPref(prefs, "artist_from_title", true)
+
+    /** Every setting as JSON for a backup file. The AI API key is left out on purpose. */
+    fun exportJson(): String {
+        val o = JSONObject()
+        for ((k, v) in prefs.all) {
+            if (k == SECRET_KEY) continue
+            if (v is Boolean || v is Int || v is Long || v is String) o.put(k, v)
+        }
+        return o.toString(2)
+    }
+
+    /** Writes the settings of a backup file. The app has to restart afterwards to read them. */
+    fun importJson(text: String): Boolean = runCatching {
+        val o = JSONObject(text)
+        val e = prefs.edit()
+        o.keys().forEach { k ->
+            if (k == SECRET_KEY) return@forEach
+            when (val v = o.get(k)) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is String -> e.putString(k, v)
+                else -> {}
+            }
+        }
+        e.commit()
+    }.getOrDefault(false)
+
+    /** Clears every setting, the AI key included. The app has to restart afterwards. */
+    fun reset(): Boolean = prefs.edit().clear().commit()
+
+    private companion object {
+        const val SECRET_KEY = "ai_api_key"
+    }
 }

@@ -88,7 +88,7 @@ fun AlbumTheme(
     val settings = context.nadeko.settings
     val enabled by settings.albumTheme.flow.collectAsStateWithLifecycle()
     val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
-    val dark = isSystemInDarkTheme()
+    val dark = appDarkTheme()
     val base = MaterialTheme.colorScheme
 
     var seed by remember { mutableStateOf(if (enabled && song != null) AlbumSeeds.peek(song) else null) }

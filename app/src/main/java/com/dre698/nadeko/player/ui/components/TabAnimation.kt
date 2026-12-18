@@ -22,7 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dre698.nadeko.player.nadeko
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -46,6 +48,7 @@ fun TabAnimation(
     content: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val settings = LocalContext.current.nadeko.settings
     val isSelected = index == selectedIndex
     val scale = remember { Animatable(1f) }
     val offsetX = remember { Animatable(0f) }
@@ -105,7 +108,7 @@ fun TabAnimation(
         selected = isSelected,
         text = content,
         onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (settings.hapticFeedback.flow.value) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
         selectedContentColor = contentColor,

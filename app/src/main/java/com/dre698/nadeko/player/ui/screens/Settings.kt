@@ -4,7 +4,15 @@ package com.dre698.nadeko.player.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.IconButtonDefaults
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import android.widget.Toast
 import androidx.compose.ui.draw.clip
 import com.dre698.nadeko.player.ui.components.ChoiceGroup
@@ -72,6 +80,43 @@ fun SettingsScreen(
     val app = context.nadeko
     val settings = app.settings
 
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(settings.exportJson().toByteArray()) } != null
+            }.getOrDefault(false)
+            Toast.makeText(context, tr(if (ok) "Settings exported" else "Export failed"), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrNull()
+            if (text != null && settings.importJson(text)) {
+                Toast.makeText(context, tr("Settings restored. Restarting…"), Toast.LENGTH_SHORT).show()
+                restartApp(context)
+            } else {
+                Toast.makeText(context, tr("Import failed"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    var confirmReset by remember { mutableStateOf(false) }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(tr("Reset all settings?")) },
+            text = { Text(tr("Every setting goes back to its default, including the AI key. Your library and history are kept.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    if (settings.reset()) restartApp(context)
+                }) { Text(tr("Reset")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel")) } },
+        )
+    }
+
     CollapsingPage(tr("Settings"), onBack) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Section(tr("Language")) {
@@ -88,6 +133,21 @@ fun SettingsScreen(
         }
 
         Section(tr("Appearance")) {
+            val themeMode by settings.themeMode.flow.collectAsStateWithLifecycle()
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Text(tr("App theme"), fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr("Follow the system or force light or dark"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.padding(top = 8.dp))
+                ChoiceGroup(
+                    listOf("system" to tr("System"), "light" to tr("Light"), "dark" to tr("Dark")),
+                    themeMode,
+                ) { settings.themeMode.set(it) }
+            }
+            SwitchRow(tr("Pure black"), tr("Use black backgrounds in the dark theme"), settings.amoledBlack)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
             }
@@ -126,6 +186,16 @@ fun SettingsScreen(
                 }
             }
             SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
+            SwitchRow(tr("File info"), tr("Show sample rate, bitrate and codec under the seek bar"), settings.showFileInfo)
+        }
+
+        Section(tr("Playback")) {
+            SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug)
+            SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence)
+        }
+
+        Section(tr("Behavior")) {
+            SwitchRow(tr("Haptic feedback"), tr("Vibrate lightly when switching tabs"), settings.hapticFeedback)
         }
 
         Section(tr("Lyrics")) {
@@ -201,6 +271,16 @@ fun SettingsScreen(
             }
         }
 
+        Section(tr("Backup and reset")) {
+            ActionRow(tr("Export settings"), tr("Save your settings to a file. The AI key is not included.")) {
+                exportLauncher.launch("nadeko_player_settings.json")
+            }
+            ActionRow(tr("Import settings"), tr("Restore settings from a backup file. The app restarts.")) {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            }
+            ActionRow(tr("Reset settings"), tr("Back to the defaults. The app restarts.")) { confirmReset = true }
+        }
+
         Section(tr("About")) {
             Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text("Nadeko Player", fontWeight = FontWeight.SemiBold)
@@ -214,6 +294,14 @@ fun SettingsScreen(
         Spacer(Modifier.padding(bottom = bottomPadding))
     }
     }
+}
+
+/** Starts the launcher activity again and ends this process, so every setting is read afresh. */
+private fun restartApp(context: Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) }
+    if (intent != null) context.startActivity(intent)
+    Handler(Looper.getMainLooper()).postDelayed({ Runtime.getRuntime().exit(0) }, 300)
 }
 
 @Composable
