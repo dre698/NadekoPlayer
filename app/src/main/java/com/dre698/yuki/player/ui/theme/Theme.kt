@@ -24,7 +24,7 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
 
-private val FallbackSeed = Color(0xFFB4637A)
+private val FallbackSeed = Color(0xFF1E3A8A)
 
 internal val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
