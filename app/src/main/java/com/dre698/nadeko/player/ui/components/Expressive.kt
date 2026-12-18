@@ -2,6 +2,15 @@
 
 package com.dre698.nadeko.player.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -173,7 +182,7 @@ fun ExpressiveSearchField(
             placeholder = { Text(placeholder) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = if (query.isNotEmpty()) {
-                { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, tr("Clear")) } }
+                { IconButton(shapes = IconButtonDefaults.shapes(), onClick = onClear) { Icon(Icons.Rounded.Close, tr("Clear")) } }
             } else null,
         )
     }
@@ -188,4 +197,50 @@ fun MoodChip(label: String, selected: Boolean, onClick: () -> Unit) {
         shapes = ToggleButtonDefaults.shapes(),
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) { Text(label, maxLines = 1) }
+}
+
+
+/** Filled text field with rounded corners and no underline, for forms and dialogs. */
+@Composable
+fun ExpressiveTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        shape = RoundedCornerShape(20.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+/** A removable tag (replaces an input chip): a small tonal button with a close icon. */
+@Composable
+fun RemovableChip(label: String, onRemove: () -> Unit) {
+    FilledTonalButton(
+        onClick = onRemove,
+        shapes = ButtonDefaults.shapes(),
+        contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
+    ) {
+        Text(label, maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Rounded.Close, tr("Remove"), Modifier.size(16.dp))
+    }
 }

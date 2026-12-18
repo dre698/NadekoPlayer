@@ -1,5 +1,9 @@
 package com.dre698.nadeko.player.ui.components
 
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.SliderDefaults
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -236,11 +240,14 @@ fun LyricsOptionsSheet(
                                     }
                                 }
                                 // 70% to 150% in steps of 10.
+                                val sliderSource = remember { MutableInteractionSource() }
                                 Slider(
                                     value = size.toFloat(),
                                     onValueChange = { settings.lyricsSize.set((it / 10f).roundToInt() * 10) },
                                     valueRange = 70f..150f,
                                     steps = 7,
+                                    interactionSource = sliderSource,
+                                    thumb = { SliderDefaults.Thumb(interactionSource = sliderSource, thumbSize = DpSize(4.dp, 44.dp)) },
                                 )
                             }
                         }
@@ -358,13 +365,14 @@ private fun IconBadge(icon: ImageVector, danger: Boolean = false) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NudgeButton(text: String, modifier: Modifier, highlighted: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.height(52.dp),
-        shape = CircleShape,
+        shapes = ButtonDefaults.shapes(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = if (highlighted) scheme.primary else scheme.secondaryContainer,

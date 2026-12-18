@@ -2,6 +2,7 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.ExpressiveTextField
 import com.dre698.nadeko.player.ui.components.LocalBackBlocked
 import com.dre698.nadeko.player.ui.components.PredictiveAlertDialog
 import com.dre698.nadeko.player.ui.components.predictiveShrink
@@ -607,7 +608,7 @@ fun NewPlaylistDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
         confirmButton = { Button(shapes = ButtonDefaults.shapes(), onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(tr("Create")) } },
         dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(tr("Cancel")) } },
     ) {
-        OutlinedTextField(shape = RoundedCornerShape(16.dp), value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
+        ExpressiveTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text(tr("Name")) })
     }
 }
 
@@ -638,8 +639,7 @@ fun AddToPlaylistDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            OutlinedTextField(
-                shape = RoundedCornerShape(16.dp),
+            ExpressiveTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,

@@ -2,6 +2,10 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.PredictiveAlertDialog
+import com.dre698.nadeko.player.ui.components.RemovableChip
+import com.dre698.nadeko.player.ui.components.ExpressiveTextField
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.IconButtonDefaults
 import android.content.Context
@@ -103,18 +107,19 @@ fun SettingsScreen(
     }
     var confirmReset by remember { mutableStateOf(false) }
     if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text(tr("Reset all settings?")) },
-            text = { Text(tr("Every setting goes back to its default, including the AI key. Your library and history are kept.")) },
+        PredictiveAlertDialog(
+            onDismiss = { confirmReset = false },
+            title = tr("Reset all settings?"),
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shapes = ButtonDefaults.shapes(), onClick = {
                     confirmReset = false
                     if (settings.reset()) restartApp(context)
                 }) { Text(tr("Reset")) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(tr("Cancel")) } },
-        )
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { confirmReset = false }) { Text(tr("Cancel")) } },
+        ) {
+            Text(tr("Every setting goes back to its default, including the AI key. Your library and history are kept."))
+        }
     }
 
     CollapsingPage(tr("Settings"), onBack) {
@@ -363,17 +368,11 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Text(tr("Split wherever one of these appears"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     chars.forEach { d ->
-                        InputChip(
-                            selected = false,
-                            onClick = { settings.artistDelimiters.set(chars - d) },
-                            label = { Text("\"$d\"") },
-                            trailingIcon = { Icon(Icons.Rounded.Close, tr("Remove"), Modifier.size(16.dp)) },
-                        )
+                        RemovableChip("\"$d\"") { settings.artistDelimiters.set(chars - d) }
                     }
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        shape = RoundedCornerShape(16.dp),
+                    ExpressiveTextField(
                         value = charInput,
                         onValueChange = { charInput = it },
                         modifier = Modifier.weight(1f),
@@ -395,17 +394,11 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Text(tr("Split on these words, with spaces around them"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                     words.forEach { w ->
-                        InputChip(
-                            selected = false,
-                            onClick = { settings.artistWordDelimiters.set(words - w) },
-                            label = { Text(w) },
-                            trailingIcon = { Icon(Icons.Rounded.Close, tr("Remove"), Modifier.size(16.dp)) },
-                        )
+                        RemovableChip(w) { settings.artistWordDelimiters.set(words - w) }
                     }
                 }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        shape = RoundedCornerShape(16.dp),
+                    ExpressiveTextField(
                         value = wordInput,
                         onValueChange = { wordInput = it },
                         modifier = Modifier.weight(1f),
@@ -433,7 +426,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
         Section(tr("Preview")) {
             Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                OutlinedTextField(shape = RoundedCornerShape(16.dp), value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                ExpressiveTextField(value = sample, onValueChange = { sample = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 val parts = remember(sample, chars, words, fromTitle) {
                     ArtistSplit.collect(sample, if (fromTitle) sample else "", chars, words, fromTitle)
                 }
@@ -453,8 +446,7 @@ fun ArtistSeparatorsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 @Composable
 private fun PrefTextField(label: String, pref: StringPref, secret: Boolean = false) {
     val value by pref.flow.collectAsStateWithLifecycle()
-    OutlinedTextField(
-        shape = RoundedCornerShape(16.dp),
+    ExpressiveTextField(
         value = value,
         onValueChange = { pref.set(it) },
         label = { Text(label) },

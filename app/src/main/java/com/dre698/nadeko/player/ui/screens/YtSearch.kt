@@ -2,6 +2,7 @@
 
 package com.dre698.nadeko.player.ui.screens
 
+import com.dre698.nadeko.player.ui.components.MoodChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -143,12 +144,7 @@ internal fun YtSearchResults(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(YtFilter.values().toList()) { f ->
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { onFilter(f) },
-                    label = { Text(tr(f.label)) },
-                    shape = RoundedCornerShape(50),
-                )
+                MoodChip(label = tr(f.label), selected = filter == f, onClick = { onFilter(f) })
             }
         }
         if (filter == YtFilter.ALL) {

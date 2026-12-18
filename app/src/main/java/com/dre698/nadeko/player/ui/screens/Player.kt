@@ -565,7 +565,7 @@ fun FullPlayer(
             exit = fadeOut() + shrinkVertically(),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
         ) {
-            FilledIconButton(onClick = { immersive = false; touchTick++ }, modifier = Modifier.size(48.dp)) {
+            FilledIconButton(onClick = { immersive = false; touchTick++ }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowUp, tr("Show controls"))
             }
         }
