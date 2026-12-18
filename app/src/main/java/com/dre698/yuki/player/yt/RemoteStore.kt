@@ -36,7 +36,12 @@ class RemoteStore(context: Context) {
     private val file = File(context.filesDir, "remote_songs.json")
     private val songs = LinkedHashMap<Long, Song>()
 
-    init {
+    init { reload() }
+
+    /** Reads the file again, after a restore wrote it. */
+    @Synchronized
+    fun reload() {
+        songs.clear()
         runCatching {
             val arr = JSONArray(file.readText())
             for (i in 0 until arr.length()) {

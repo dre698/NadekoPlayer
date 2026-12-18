@@ -14,6 +14,9 @@ class PlaylistStore(context: Context) {
     private val _playlists = MutableStateFlow(load())
     val playlists: StateFlow<List<Playlist>> = _playlists
 
+    /** Reads the file again, after a restore wrote it. */
+    fun reload() { _playlists.value = load() }
+
     fun create(name: String): Playlist {
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifEmpty { "Playlist" }, emptyList())
         update(_playlists.value + p)

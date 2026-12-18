@@ -25,6 +25,9 @@ class AddonStore(context: Context) {
     private val _flow = MutableStateFlow(read())
     val flow: StateFlow<List<AddonConfig>> = _flow
 
+    /** Reads the list again, after a restore wrote it. */
+    fun reload() { _flow.value = read() }
+
     fun active(): List<AddonConfig> = _flow.value.filter { it.enabled }
 
     fun get(id: String): AddonConfig? = _flow.value.firstOrNull { it.id == id }

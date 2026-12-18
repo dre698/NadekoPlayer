@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
+import android.net.Uri
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -59,12 +61,15 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SortByAlpha
@@ -83,15 +88,19 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -111,6 +120,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.yuki.player.BuildConfig
 import com.dre698.yuki.player.data.ArtistImages
 import com.dre698.yuki.player.data.ArtistSplit
+import com.dre698.yuki.player.data.BackupInfo
+import com.dre698.yuki.player.data.BackupManager
+import com.dre698.yuki.player.data.BackupModule
+import com.dre698.yuki.player.data.BackupSection
 import com.dre698.yuki.player.data.BoolPref
 import com.dre698.yuki.player.data.StringPref
 import com.dre698.yuki.player.i18n.tr
@@ -124,6 +137,11 @@ import com.dre698.yuki.player.ui.components.PredictiveAlertDialog
 import com.dre698.yuki.player.ui.components.RemovableChip
 import com.dre698.yuki.player.ui.components.segment
 import com.dre698.yuki.player.yuki
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * The pages of settings. The main page only lists these; each one is a page of its own, so a long
@@ -138,7 +156,7 @@ enum class SettingsCategory(val id: String, val title: String, val subtitle: Str
     STREAMING("streaming", "Streaming", "Audio quality and lossless sources", Icons.Rounded.Cloud),
     LYRICS("lyrics", "Lyrics", "Sources, translation and display", Icons.Rounded.Subtitles),
     AI("ai", "AI translation", "Translate lyrics with your own key", Icons.Rounded.AutoAwesome),
-    BACKUP("backup", "Backup and reset", "Export, import or reset settings", Icons.Rounded.Backup),
+    BACKUP("backup", "Backup and reset", "Back up stats, lyrics, YouTube and more", Icons.Rounded.Backup),
     ABOUT("about", "About", "Version and updates", Icons.Rounded.Info),
 }
 
@@ -179,8 +197,8 @@ private val searchIndex = listOf(
     Hit(SettingsCategory.LYRICS, Icons.Rounded.BlurOn, "Blur inactive lines", "Android 12 and newer"),
     Hit(SettingsCategory.LYRICS, Icons.Rounded.DeleteSweep, "Clear lyrics cache", "Removes fetched lyrics. Files you chose are kept."),
     Hit(SettingsCategory.AI, Icons.Rounded.AutoAwesome, "Translate with AI", "Off: lyrics are translated with Google Translate"),
-    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileUpload, "Export settings", "Save your settings to a file"),
-    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileDownload, "Import settings", "Restore settings from a backup file"),
+    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileUpload, "Create backup", "Choose what to save and where"),
+    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileDownload, "Restore backup", "Bring back data from a backup file"),
     Hit(SettingsCategory.BACKUP, Icons.Rounded.RestartAlt, "Reset settings", "Back to the defaults. The app restarts."),
     Hit(SettingsCategory.ABOUT, Icons.Rounded.SystemUpdate, "Check for updates", "Looks for a new version when the app opens"),
     Hit(SettingsCategory.ABOUT, Icons.Rounded.Update, "Check for updates now", "Shows what changed since your version"),
@@ -559,29 +577,51 @@ private fun AiPage() {
 @Composable
 private fun BackupPage() {
     val context = LocalContext.current
-    val settings = context.yuki.settings
+    val app = context.yuki
+    val settings = app.settings
+    val scope = rememberCoroutineScope()
+    val manager = remember { BackupManager(app) }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            val ok = runCatching {
-                context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(settings.exportJson().toByteArray()) } != null
-            }.getOrDefault(false)
-            Toast.makeText(context, tr(if (ok) "Settings exported" else "Export failed"), Toast.LENGTH_SHORT).show()
+    var busy by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+
+    // Create
+    var showCreate by remember { mutableStateOf(false) }
+    var createSections by remember { mutableStateOf(BackupSection.entries.filterNot { it.secret }.toSet()) }
+    var createPassword by remember { mutableStateOf("") }
+    val createLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) scope.launch {
+            busy = tr("Creating backup…")
+            progress = 0f
+            val result = runCatching { manager.export(uri, createSections, createPassword.ifEmpty { null }) { progress = it } }
+            busy = null
+            createPassword = ""
+            Toast.makeText(
+                context,
+                result.exceptionOrNull()?.let { tr(it.message ?: "Backup failed") } ?: tr("Backup saved"),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-            }.getOrNull()
-            if (text != null && settings.importJson(text)) {
-                Toast.makeText(context, tr("Settings restored. Restarting…"), Toast.LENGTH_SHORT).show()
-                restartApp(context)
-            } else {
-                Toast.makeText(context, tr("Import failed"), Toast.LENGTH_SHORT).show()
-            }
+
+    // Restore
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var restoreInfo by remember { mutableStateOf<BackupInfo?>(null) }
+    var restoreSections by remember { mutableStateOf(emptySet<BackupSection>()) }
+    var restorePassword by remember { mutableStateOf("") }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { manager.inspect(uri) }
+                .onSuccess { info ->
+                    restoreUri = uri
+                    restoreInfo = info
+                    restoreSections = if (info.legacy) setOf(BackupSection.SETTINGS) else info.modules.map { it.section }.toSet()
+                    restorePassword = ""
+                }
+                .onFailure { Toast.makeText(context, tr(it.message ?: "Import failed"), Toast.LENGTH_LONG).show() }
         }
     }
+
     var confirmReset by remember { mutableStateOf(false) }
     if (confirmReset) {
         PredictiveAlertDialog(
@@ -599,17 +639,182 @@ private fun BackupPage() {
         }
     }
 
-    Section(tr("Backup"), footer = tr("The AI key is never included in a backup.")) {
-        ActionRow(tr("Export settings"), tr("Save your settings to a file. The AI key is not included."), icon = Icons.Rounded.FileUpload) {
-            exportLauncher.launch("yuki_player_settings.json")
+    if (showCreate) {
+        val needsPassword = createSections.any { it.secret }
+        val ready = createSections.isNotEmpty() && (!needsPassword || createPassword.length >= 4)
+        PredictiveAlertDialog(
+            onDismiss = { showCreate = false },
+            title = tr("Create backup"),
+            confirmButton = {
+                TextButton(shapes = ButtonDefaults.shapes(), enabled = ready, onClick = {
+                    showCreate = false
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    createLauncher.launch("yuki_backup_$stamp.zip")
+                }) { Text(tr("Create")) }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { showCreate = false }) { Text(tr("Cancel")) } },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                BackupSection.entries.forEach { s ->
+                    BackupCheckRow(s, null, s in createSections) { on ->
+                        createSections = if (on) createSections + s else createSections - s
+                    }
+                }
+                AnimatedVisibility(needsPassword) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(
+                            tr("Keys and accounts are encrypted with this password. You need it to restore them; it is not stored anywhere."),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ExpressiveTextField(
+                            value = createPassword,
+                            onValueChange = { createPassword = it },
+                            label = { Text(tr("Password (at least 4 characters)")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                    }
+                }
+            }
         }
-        ActionRow(tr("Import settings"), tr("Restore settings from a backup file. The app restarts."), icon = Icons.Rounded.FileDownload) {
-            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+    }
+
+    val info = restoreInfo
+    val uri = restoreUri
+    if (info != null && uri != null) {
+        val needsPassword = info.modules.any { it.section in restoreSections && it.encrypted }
+        val close = { restoreInfo = null; restoreUri = null }
+        PredictiveAlertDialog(
+            onDismiss = { close() },
+            title = tr("Restore backup"),
+            confirmButton = {
+                TextButton(shapes = ButtonDefaults.shapes(), enabled = restoreSections.isNotEmpty(), onClick = {
+                    val sections = restoreSections
+                    val password = restorePassword.ifEmpty { null }
+                    close()
+                    scope.launch {
+                        busy = tr("Restoring…")
+                        progress = 0f
+                        val result = runCatching { manager.restore(uri, sections, password) { progress = it } }
+                        busy = null
+                        val failure = result.exceptionOrNull()
+                        if (failure != null) {
+                            Toast.makeText(context, tr(failure.message ?: "Restore failed"), Toast.LENGTH_LONG).show()
+                        } else if (result.getOrDefault(false)) {
+                            Toast.makeText(context, tr("Backup restored. Restarting…"), Toast.LENGTH_SHORT).show()
+                            restartApp(context)
+                        } else {
+                            Toast.makeText(context, tr("Backup restored"), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text(tr("Restore")) }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { close() }) { Text(tr("Cancel")) } },
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (info.legacy) {
+                    Text(tr("A settings file from an older version. Your settings will be replaced."))
+                } else {
+                    val whenMade = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(info.createdAt))
+                    Text(
+                        listOf(whenMade, info.device, info.appVersion.takeIf { it.isNotEmpty() }?.let { "v$it" })
+                            .filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    info.modules.forEach { m ->
+                        BackupCheckRow(m.section, m, m.section in restoreSections) { on ->
+                            restoreSections = if (on) restoreSections + m.section else restoreSections - m.section
+                        }
+                    }
+                    Text(
+                        tr("What you select replaces what is on this phone. If something fails, it is put back as it was."),
+                        modifier = Modifier.padding(top = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AnimatedVisibility(needsPassword) {
+                        ExpressiveTextField(
+                            value = restorePassword,
+                            onValueChange = { restorePassword = it },
+                            label = { Text(tr("Backup password")) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    busy?.let { title ->
+        PredictiveAlertDialog(
+            onDismiss = {},
+            title = title,
+            confirmButton = {},
+            dismissButton = {},
+        ) {
+            LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+
+    Section(tr("Backup"), footer = tr("A backup is one file. Choose what goes in it: stats, lyrics, playlists, YouTube and more.")) {
+        ActionRow(tr("Create backup"), tr("Choose what to save and where"), icon = Icons.Rounded.FileUpload) { showCreate = true }
+        ActionRow(tr("Restore backup"), tr("Bring back data from a backup file"), icon = Icons.Rounded.FileDownload) {
+            restoreLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"))
         }
     }
     Section(tr("Reset")) {
         ActionRow(tr("Reset settings"), tr("Back to the defaults. The app restarts."), icon = Icons.Rounded.RestartAlt, destructive = true) {
             confirmReset = true
+        }
+    }
+}
+
+private fun BackupSection.icon(): ImageVector = when (this) {
+    BackupSection.SETTINGS -> Icons.Rounded.Tune
+    BackupSection.PLAYLISTS -> Icons.Rounded.QueueMusic
+    BackupSection.STATS -> Icons.Rounded.Insights
+    BackupSection.LYRICS -> Icons.Rounded.Subtitles
+    BackupSection.YT_LIBRARY -> Icons.Rounded.PlayCircle
+    BackupSection.KEYS -> Icons.Rounded.Key
+    BackupSection.YT_ACCOUNT -> Icons.Rounded.AccountCircle
+}
+
+/** A section with a checkbox. In a restore, [module] says how much of it the file holds. */
+@Composable
+private fun BackupCheckRow(section: BackupSection, module: BackupModule?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Spacer(Modifier.width(12.dp))
+        RowIcon(section.icon(), destructive = false)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr(section.label), fontWeight = FontWeight.SemiBold)
+            Text(
+                tr(section.description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val extra = buildList {
+                if (module != null && module.count > 0) add("${module.count} ${tr("items")}")
+                if (section.secret) add(tr("Needs a password"))
+            }
+            if (extra.isNotEmpty()) {
+                Text(
+                    extra.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (section.secret) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

@@ -62,6 +62,15 @@ class PlayHistory(context: Context) {
 
     fun flush() = persist()
 
+    /** Reads everything again, after a restore wrote the preferences. */
+    fun reload() {
+        _plays.value = load()
+        dayList = days()
+        _streak.value = countStreak(dayList)
+        _daily.value = loadDaily("daily").mapValues { it.value.toInt() }
+        _dailyMs.value = loadDaily("daily_ms")
+    }
+
     private fun <T> trim(map: Map<Long, T>): Map<Long, T> =
         map.entries.sortedBy { it.key }.takeLast(MAX_DAYS).associate { it.key to it.value }
 

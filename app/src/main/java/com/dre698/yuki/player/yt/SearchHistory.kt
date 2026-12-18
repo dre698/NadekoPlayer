@@ -17,6 +17,9 @@ class SearchHistory(context: Context) {
         prefs.edit().putString(KEY, list.joinToString("\n")).apply()
     }
 
+    /** Reads the list again, after a restore wrote it. */
+    fun reload() { _items.value = load() }
+
     fun add(query: String) {
         val q = query.trim().replace('\n', ' ')
         if (q.isEmpty()) return
