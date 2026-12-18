@@ -101,6 +101,8 @@ fun LyricsOptionsSheet(
     val align by settings.lyricsAlign.flow.collectAsStateWithLifecycle()
     val immersiveEnabled by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
     val size by settings.lyricsSize.flow.collectAsStateWithLifecycle()
+    val blurOn by settings.blurLyrics.flow.collectAsStateWithLifecycle()
+    val blurStrength by settings.blurStrength.flow.collectAsStateWithLifecycle()
 
     fun exportNow() {
         app.lyrics.exportAuto(song) { path ->
@@ -171,6 +173,11 @@ fun LyricsOptionsSheet(
                         ToggleRow(shape, Icons.Rounded.SortByAlpha, tr("Romanization"), null, settings.showRomanization)
                     }
                     add { shape -> ToggleRow(shape, Icons.Rounded.BlurOn, tr("Blur inactive lines"), null, settings.blurLyrics) }
+                    if (blurOn && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add { shape ->
+                        SliderRow(shape, tr("Blur strength"), "$blurStrength%", blurStrength.toFloat(), 25f..200f, 6) {
+                            settings.blurStrength.set((it / 25f).roundToInt() * 25)
+                        }
+                    }
                     add { shape -> ToggleRow(shape, Icons.Rounded.Visibility, tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics) }
                     if (immersiveEnabled && lyrics?.synced == true) add { shape ->
                         GroupRow(shape, { onImmersiveTempDisabled(!immersiveTempDisabled) }) {
@@ -226,30 +233,9 @@ fun LyricsOptionsSheet(
                         }
                     },
                     { shape ->
-                        GroupRow(shape, null) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(tr("Lyrics size"), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                    Surface(shape = CircleShape, color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
-                                        Text(
-                                            "$size%",
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                                // 70% to 150% in steps of 10.
-                                val sliderSource = remember { MutableInteractionSource() }
-                                Slider(
-                                    value = size.toFloat(),
-                                    onValueChange = { settings.lyricsSize.set((it / 10f).roundToInt() * 10) },
-                                    valueRange = 70f..150f,
-                                    steps = 7,
-                                    interactionSource = sliderSource,
-                                    thumb = { SliderDefaults.Thumb(interactionSource = sliderSource, thumbSize = DpSize(4.dp, 44.dp)) },
-                                )
-                            }
+                        // 70% to 150% in steps of 10.
+                        SliderRow(shape, tr("Lyrics size"), "$size%", size.toFloat(), 70f..150f, 7) {
+                            settings.lyricsSize.set((it / 10f).roundToInt() * 10)
                         }
                     },
                 ),
@@ -362,6 +348,44 @@ private fun IconBadge(icon: ImageVector, danger: Boolean = false) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = if (danger) scheme.onErrorContainer else scheme.onSecondaryContainer)
+    }
+}
+
+/** A titled row with a value badge and an expressive slider. */
+@Composable
+private fun SliderRow(
+    shape: Shape,
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    GroupRow(shape, null) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Surface(shape = CircleShape, color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
+                    Text(
+                        valueLabel,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            val source = remember { MutableInteractionSource() }
+            Slider(
+                value = value,
+                onValueChange = onChange,
+                valueRange = range,
+                steps = steps,
+                interactionSource = source,
+                thumb = { SliderDefaults.Thumb(interactionSource = source, thumbSize = DpSize(4.dp, 44.dp)) },
+            )
+        }
     }
 }
 

@@ -124,6 +124,8 @@ class AppSettings(context: Context) {
     val showRomanization = BoolPref(prefs, "show_romanization", true)
     val onlineRomanization = BoolPref(prefs, "online_romanization", true)
     val blurLyrics = BoolPref(prefs, "blur_lyrics", true)
+    /** Blur of inactive lyrics in percent of the default. */
+    val blurStrength = IntPref(prefs, "blur_strength", 100)
     /** "start", "center" or "end". */
     val lyricsAlign = StringPref(prefs, "lyrics_align", "start")
 

@@ -102,6 +102,7 @@ fun LyricsPane(
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
     blurInactive: Boolean = true,
+    blurStrength: Float = 1f,
     align: TextAlign = TextAlign.Start,
     textScale: Float = 1f,
 ) {
@@ -110,7 +111,7 @@ fun LyricsPane(
             Text(tr("Instrumental"), color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         !lyrics.synced -> PlainLyrics(lyrics, color, align, textScale, modifier)
-        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, align, textScale, modifier)
+        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, blurStrength, align, textScale, modifier)
     }
 }
 
@@ -144,6 +145,7 @@ private fun SyncedLyrics(
     showTranslation: Boolean,
     showRomanization: Boolean,
     blurInactive: Boolean,
+    blurStrength: Float,
     align: TextAlign,
     textScale: Float,
     modifier: Modifier,
@@ -226,6 +228,7 @@ private fun SyncedLyrics(
                     showTranslation = showTranslation,
                     showRomanization = showRomanization,
                     blurInactive = blurInactive,
+                    blurStrength = blurStrength,
                     align = align,
                     primaryAgent = primaryAgent,
                     textScale = textScale,
@@ -249,6 +252,7 @@ private fun LyricLineItem(
     showTranslation: Boolean,
     showRomanization: Boolean,
     blurInactive: Boolean,
+    blurStrength: Float,
     align: TextAlign,
     primaryAgent: String?,
     textScale: Float,
@@ -285,7 +289,7 @@ private fun LyricLineItem(
         label = "lineScale",
     )
     val blurRadius by animateDpAsState(
-        targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance else 0.dp,
+        targetValue = if (blurInactive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !active) 1.25.dp * distance * blurStrength else 0.dp,
         animationSpec = tween(300),
         label = "lineBlur",
     )

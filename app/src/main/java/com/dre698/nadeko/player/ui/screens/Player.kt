@@ -810,6 +810,7 @@ private fun LyricsBlock(
     val showTranslation by settings.showTranslation.flow.collectAsStateWithLifecycle()
     val showRomanization by settings.showRomanization.flow.collectAsStateWithLifecycle()
     val blurLyrics by settings.blurLyrics.flow.collectAsStateWithLifecycle()
+    val blurStrength by settings.blurStrength.flow.collectAsStateWithLifecycle()
     val alignPref by settings.lyricsAlign.flow.collectAsStateWithLifecycle()
     val lyricsSize by settings.lyricsSize.flow.collectAsStateWithLifecycle()
     val offset by app.lyrics.offsetMs.collectAsStateWithLifecycle()
@@ -835,6 +836,7 @@ private fun LyricsBlock(
                     showTranslation = showTranslation,
                     showRomanization = showRomanization,
                     blurInactive = blurLyrics,
+                    blurStrength = blurStrength / 100f,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     align = align,
                     textScale = textScale * lyricsSize / 100f,
