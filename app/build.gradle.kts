@@ -60,7 +60,8 @@ android {
 
     packaging {
         resources {
-            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES")
+            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/CONTRIBUTORS.md", "META-INF/NOTICE.md")
+            pickFirsts += listOf("META-INF/LICENSE", "META-INF/LICENSE.md", "META-INF/LICENSE.txt", "META-INF/NOTICE", "META-INF/NOTICE.txt")
         }
     }
 }
@@ -90,5 +91,6 @@ dependencies {
     implementation(libs.material.kolor)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.newpipe.extractor)
+    implementation(libs.kuromoji.ipadic)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }

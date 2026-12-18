@@ -13,6 +13,7 @@ coroutines = "1.11.0"
 materialKolor = "4.1.1"
 newpipe = "v0.27.1"
 desugar = "2.1.5"
+kuromoji = "0.9.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +31,7 @@ androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", versi
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
+kuromoji-ipadic = { module = "com.atilika.kuromoji:kuromoji-ipadic", version.ref = "kuromoji" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 [plugins]

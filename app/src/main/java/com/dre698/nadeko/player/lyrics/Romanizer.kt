@@ -1,12 +1,14 @@
 package com.dre698.nadeko.player.lyrics
 
 import android.icu.text.Transliterator
+import com.atilika.kuromoji.ipadic.Tokenizer
 
 /**
- * Romanization in two tiers. Offline, through the platform ICU transliterator: kana-only Japanese,
- * Hangul, Cyrillic, Greek, Thai, Devanagari and Chinese (pinyin). Lines of a Japanese song that
- * contain kanji cannot be done offline (ICU would read them as Chinese), so they are returned by
- * [onlineCandidates] for the online step in [LyricsRepository.romanizeOnline]. Readings supplied
+ * Romanization in two tiers. Offline: Japanese (kana and kanji) through the Kuromoji dictionary
+ * tokenizer, which reads each word in context (あの日 is "ano hi") and then goes through ICU; and
+ * through the platform ICU transliterator for Hangul, Cyrillic, Greek, Thai, Devanagari and Chinese
+ * (pinyin). Lines of a Japanese song that Kuromoji could not read (it failed to load) are returned
+ * by [onlineCandidates] for the online step in [LyricsRepository.romanizeOnline]. Readings supplied
  * by the lyrics source are never replaced.
  */
 object Romanizer {
@@ -15,6 +17,13 @@ object Romanizer {
     }
     private val withTones: Transliterator? by lazy {
         runCatching { Transliterator.getInstance("Any-Latin") }.getOrNull()
+    }
+
+    private val tokenizer: Tokenizer? by lazy {
+        runCatching {
+            Thread.currentThread().contextClassLoader = Romanizer::class.java.classLoader
+            Tokenizer()
+        }.getOrNull()
     }
 
     fun apply(lines: List<LyricLine>): List<LyricLine> {
@@ -63,7 +72,7 @@ object Romanizer {
             val l = lines[i]
             if (l.text.isBlank()) return@filter false
             val s = scan(l.text)
-            (s.kana || s.han) && !s.hangul && (l.romanization.isNullOrBlank() || l.romanizationGenerated)
+            (s.kana || s.han) && !s.hangul && l.romanization.isNullOrBlank()
         }
     }
 
@@ -92,8 +101,65 @@ object Romanizer {
         return r
     }
 
+    /**
+     * Japanese through Kuromoji: each word gets its dictionary reading in katakana (particles は, へ, を
+     * are read as wa, e, o), the words are joined with spaces, and ICU turns the katakana into Latin.
+     * Returns null when the tokenizer is unavailable or fails.
+     */
+    private fun romanizeJapanese(text: String): String? {
+        val tok = tokenizer ?: return null
+        val latin = ascii ?: return null
+        return runCatching {
+            val tokens = tok.tokenize(text)
+            val parts = ArrayList<Triple<String, String, String>>()
+            var i = 0
+            while (i < tokens.size) {
+                val t = tokens[i]
+                val next = tokens.getOrNull(i + 1)
+                val surface = t.surface ?: ""
+                when {
+                    surface == "一" && next?.surface == "人" -> { parts += Triple("ヒトリ", "名詞", "一般"); i += 2; continue }
+                    surface == "二" && next?.surface == "人" -> { parts += Triple("フタリ", "名詞", "一般"); i += 2; continue }
+                    surface == "今日" -> { parts += Triple("キョウ", "名詞", "一般"); i++; continue }
+                    surface == "明日" -> { parts += Triple("アシタ", "名詞", "一般"); i++; continue }
+                    surface == "昨日" -> { parts += Triple("キノウ", "名詞", "一般"); i++; continue }
+                }
+                val pos1 = t.partOfSpeechLevel1 ?: ""
+                val pos2 = t.partOfSpeechLevel2 ?: ""
+                val reading = t.reading?.takeIf { it.isNotBlank() && it != "*" }
+                val kata = if (pos1 == "助詞") {
+                    when (surface) {
+                        "は" -> "ワ"
+                        "へ" -> "エ"
+                        "を" -> "オ"
+                        else -> reading ?: surface
+                    }
+                } else reading ?: surface
+                parts += Triple(kata, pos1, pos2)
+                i++
+            }
+            val sb = StringBuilder()
+            parts.forEachIndexed { idx, (kata, pos1, pos2) ->
+                val prev = parts.getOrNull(idx - 1)?.first.orEmpty()
+                val joined = idx == 0 || prev.endsWith("ッ") || prev.endsWith("っ") ||
+                    pos1 == "助動詞" || pos2 == "接尾" || pos1 == "記号" || pos2 == "非自立"
+                if (!joined) sb.append(' ')
+                sb.append(kata)
+            }
+            val kana = sb.toString().replace(Regex("\\s+"), " ").trim()
+            val out = synchronized(this) { latin.transliterate(kana) }.lowercase()
+                .replace(Regex("n(?=[bp])"), "m")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            out.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
     private fun romanize(text: String, japaneseSong: Boolean): String? {
         val s = scan(text)
+        if (!s.hangul && !s.other && (s.kana || (s.han && japaneseSong))) {
+            romanizeJapanese(text)?.let { return capitalize(it) }
+        }
         val transliterator = when {
             s.kana && s.han -> return null
             s.han && !s.kana && !s.hangul && !s.other -> if (japaneseSong) return null else withTones
