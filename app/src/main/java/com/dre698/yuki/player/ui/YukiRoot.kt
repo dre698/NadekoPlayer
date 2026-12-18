@@ -118,6 +118,7 @@ import com.dre698.yuki.player.ui.screens.AddToPlaylistDialog
 import com.dre698.yuki.player.ui.screens.AlbumsTab
 import com.dre698.yuki.player.ui.screens.ArtistDetailScreen
 import com.dre698.yuki.player.ui.screens.ArtistsTab
+import com.dre698.yuki.player.ui.components.TagEditorDialog
 import com.dre698.yuki.player.ui.screens.FoldersTab
 import com.dre698.yuki.player.ui.screens.GenresTab
 import com.dre698.yuki.player.ui.screens.folderLabel
@@ -342,6 +343,7 @@ private fun MainContent() {
         },
     )
     var addTarget by remember { mutableStateOf<Song?>(null) }
+    var tagTarget by remember { mutableStateOf<Song?>(null) }
 
     val albums = remember(songs) {
         songs.groupBy { it.albumId }
@@ -401,6 +403,7 @@ private fun MainContent() {
             onPlayNext = { app.controller.playNext(it) },
             onEnqueue = { app.controller.enqueue(it) },
             onAddToPlaylist = { addTarget = it },
+            onEditTags = { tagTarget = it },
             onDownload = { app.downloads.enqueue(it) },
             onOpenYtArtist = { name ->
                 scope.launch {
@@ -694,6 +697,14 @@ private fun MainContent() {
                 },
             )
         }
+    }
+
+    tagTarget?.let { song ->
+        TagEditorDialog(
+            song = song,
+            onDismiss = { tagTarget = null },
+            onSaved = { scope.launch { app.repo.refresh() } },
+        )
     }
 
     PredictiveSeekBack(

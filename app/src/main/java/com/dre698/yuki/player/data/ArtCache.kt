@@ -94,6 +94,16 @@ object ArtCache {
         }
     }
 
+    /** Forgets the cover of this song's album after its embedded picture changed. */
+    fun invalidate(context: Context, song: Song) {
+        val key = artKey(song)
+        for (b in intArrayOf(192, 384, 800)) {
+            memory.remove("$key:$b")
+            misses.remove("$key:$b")
+            File(dir(context), "${key}_$b.jpg").delete()
+        }
+    }
+
     suspend fun loadUrl(url: String, px: Int): Bitmap? {
         val b = bucket(px)
         val k = "u:$url:$b"

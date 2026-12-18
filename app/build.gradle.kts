@@ -95,5 +95,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.newpipe.extractor)
     implementation(libs.kuromoji.ipadic)
+    implementation(libs.taglib)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }

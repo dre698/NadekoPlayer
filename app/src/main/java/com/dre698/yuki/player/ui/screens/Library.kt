@@ -108,6 +108,8 @@ class LibraryActions(
     val onDownload: (Song) -> Unit = {},
     /** Opens the YouTube Music page of an artist, by name; used from the menu of YouTube songs. */
     val onOpenYtArtist: (String) -> Unit = {},
+    /** Opens the tag editor; only offered for songs stored on the phone. */
+    val onEditTags: (Song) -> Unit = {},
 )
 
 @Composable
@@ -227,6 +229,9 @@ fun SongRow(
                         onClick = { menu = false; actions.onOpenYtArtist(song.artists.firstOrNull() ?: song.artist) },
                     )
                     ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
+                }
+                if (song.videoId == null && song.path != null) {
+                    ExpressiveMenuItem(text = { Text(tr("Edit tags")) }, onClick = { menu = false; actions.onEditTags(song) })
                 }
                 if (onRemove != null) {
                     ExpressiveMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
