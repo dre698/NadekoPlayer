@@ -7,6 +7,7 @@ import com.dre698.nadeko.player.ui.components.PredictiveAlertDialog
 import com.dre698.nadeko.player.ui.components.predictiveShrink
 import com.dre698.nadeko.player.ui.components.rememberBackProgress
 import com.dre698.nadeko.player.ui.components.segment
+import com.dre698.nadeko.player.ui.components.ExpressiveSearchField
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import com.dre698.nadeko.player.ui.components.ExpressiveMenuItem
@@ -309,14 +310,13 @@ fun SongsTab(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).predictiveShrink(searchBack),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                        placeholder = { Text("${tr("Search")} ${songs.size} ${tr("songs")}") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
+                    ExpressiveSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = "${tr("Search")} ${songs.size} ${tr("songs")}",
+                        modifier = Modifier.weight(1f),
+                        focusRequester = focusRequester,
+                        onSearch = { focusManager.clearFocus() },
                     )
                     IconButton(shapes = IconButtonDefaults.shapes(), onClick = { closeSearch() }) { Icon(Icons.Rounded.Close, tr("Close search")) }
                 }

@@ -39,7 +39,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import com.dre698.nadeko.player.ui.components.ExpressiveSearchField
+import com.dre698.nadeko.player.ui.components.MoodChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -223,24 +224,14 @@ fun YtTab(
         }
 
         if (searchOpen) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it; submitted = null },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
-                    .focusRequester(searchFocus).predictiveShrink(searchBack),
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                placeholder = { Text(tr("Search songs, albums, artists")) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { query = ""; submitted = null; searchFocus.requestFocus() }) {
-                            Icon(Icons.Rounded.Close, tr("Clear"))
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit(query) }),
+            ExpressiveSearchField(
+                query = query,
+                onQueryChange = { query = it; submitted = null },
+                placeholder = tr("Search songs, albums, artists"),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).predictiveShrink(searchBack),
+                focusRequester = searchFocus,
+                onSearch = { submit(query) },
+                onClear = { query = ""; submitted = null; searchFocus.requestFocus() },
             )
         }
 
@@ -281,11 +272,10 @@ fun YtTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(chips) { c ->
-                            FilterChip(
+                            MoodChip(
+                                label = c.title,
                                 selected = chip == c.params,
                                 onClick = { chip = if (chip == c.params) null else c.params },
-                                label = { Text(c.title) },
-                                shape = RoundedCornerShape(50),
                             )
                         }
                     }

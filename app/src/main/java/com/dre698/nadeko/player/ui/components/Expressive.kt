@@ -30,6 +30,12 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -138,4 +144,48 @@ fun ExpressiveMenuItem(
         trailingIcon = trailingIcon,
         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp).clip(RoundedCornerShape(14.dp)).background(color),
     )
+}
+
+
+/** Expressive search field: a filled pill with the search bar input, no outline. */
+@Composable
+fun ExpressiveSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onSearch: (String) -> Unit = {},
+    onClear: () -> Unit = { onQueryChange("") },
+) {
+    Surface(
+        modifier = modifier,
+        shape = SearchBarDefaults.inputFieldShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        SearchBarDefaults.InputField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onSearch = onSearch,
+            expanded = false,
+            onExpandedChange = {},
+            modifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+            placeholder = { Text(placeholder) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = if (query.isNotEmpty()) {
+                { IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, tr("Clear")) } }
+            } else null,
+        )
+    }
+}
+
+/** Expressive replacement for a filter chip: a small toggle button whose shape morphs when selected. */
+@Composable
+fun MoodChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    ToggleButton(
+        checked = selected,
+        onCheckedChange = { onClick() },
+        shapes = ToggleButtonDefaults.shapes(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+    ) { Text(label, maxLines = 1) }
 }
