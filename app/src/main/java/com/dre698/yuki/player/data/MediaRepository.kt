@@ -2,6 +2,7 @@ package com.dre698.yuki.player.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +70,7 @@ class MediaRepository(
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.YEAR,
-        )
+        ) + if (Build.VERSION.SDK_INT >= 30) arrayOf(MediaStore.Audio.Media.GENRE) else emptyArray()
         // Downloaded songs are always listed: the scanner can fail to read the length of a fragmented m4a.
         val downloaded = downloads.ids()
         val selection = "(${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 15000)" +
@@ -85,6 +86,7 @@ class MediaRepository(
             val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+            val iGenre = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val title = c.getString(iTitle).orUnknown("Unknown title")
@@ -102,6 +104,7 @@ class MediaRepository(
                     artists = artistsOf(artist, title),
                     addedAt = c.getLong(iAdded),
                     year = c.getInt(iYear),
+                    genre = if (iGenre >= 0) cleanGenre(c.getString(iGenre)) else "",
                 )
                 // Downloaded files carry no tags or cover: use what YouTube Music said about them.
                 downloads.meta(id)?.let { m ->
@@ -128,6 +131,14 @@ class MediaRepository(
     private companion object {
         /** Album ids of downloaded songs, kept clear of the ids MediaStore hands out. */
         const val DOWNLOAD_ALBUM_BASE = 1_000_000_000_000L
+    }
+
+    /** Old ID3 tags store a number like "(13)" instead of a name; those are treated as no genre. */
+    private fun cleanGenre(raw: String?): String {
+        val g = raw?.trim().orEmpty()
+        if (g.isEmpty() || g == "<unknown>") return ""
+        if (g.all { it.isDigit() || it == '(' || it == ')' }) return ""
+        return g
     }
 
     private fun String?.orUnknown(fallback: String): String =

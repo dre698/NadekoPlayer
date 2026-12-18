@@ -46,7 +46,7 @@ import com.dre698.yuki.player.i18n.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val libraryTabs = listOf("Songs", "Albums", "Artists", "Playlists")
+private val libraryTabs = listOf("Songs", "Albums", "Artists", "Playlists", "Genres", "Folders")
 
 /**
  * Everything stored on the device: a title with the settings button, a chip per list and a rounded panel that

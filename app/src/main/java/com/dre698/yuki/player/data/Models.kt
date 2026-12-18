@@ -22,11 +22,21 @@ data class Song(
     val addedAt: Long = 0L,
     /** Release year from the file tags; 0 when unknown. */
     val year: Int = 0,
+    /** Genre tag from the file; blank when unknown (and always blank below Android 11). */
+    val genre: String = "",
 )
 
 data class Album(val id: Long, val name: String, val artist: String, val songs: List<Song>)
 
 data class Artist(val name: String, val songs: List<Song>)
+
+/** [name] is blank for songs without a genre tag. */
+data class Genre(val name: String, val songs: List<Song>)
+
+/** A folder that holds songs directly, with its full [path]. */
+data class Folder(val path: String, val songs: List<Song>) {
+    val name: String get() = path.substringAfterLast('/')
+}
 
 data class Playlist(val id: String, val name: String, val songIds: List<Long>)
 

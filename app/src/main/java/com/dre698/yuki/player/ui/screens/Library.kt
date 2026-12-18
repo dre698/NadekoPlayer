@@ -50,6 +50,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
 import com.dre698.yuki.player.data.PlaylistStore
 import com.dre698.yuki.player.data.SortSpec
@@ -88,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dre698.yuki.player.data.Album
 import com.dre698.yuki.player.data.Artist
+import com.dre698.yuki.player.data.Folder
+import com.dre698.yuki.player.data.Genre
 import com.dre698.yuki.player.data.Playlist
 import com.dre698.yuki.player.data.Song
 import com.dre698.yuki.player.data.formatTime
@@ -476,6 +480,107 @@ fun ArtistsTab(artists: List<Artist>, bottomPadding: Dp, sort: SortSpec, onSort:
                             "${artist.songs.size} ${tr("songs")}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconBadge(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(
+        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+fun GenresTab(genres: List<Genre>, bottomPadding: Dp, onOpen: (Genre) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        CompactHeader("${genres.size} ${tr("genres")}") {}
+        if (genres.isEmpty()) {
+            Text(
+                tr("No genres found. Genre tags need Android 11 or newer."),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FastScrollLazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            bottomInset = bottomPadding,
+            label = letterLabel { genres.getOrNull(it)?.name?.ifBlank { null } },
+        ) {
+            itemsIndexed(genres, key = { _, g -> g.name }) { i, genre ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .clip(groupShape(i, genres.size))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onOpen(genre) }
+                        .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBadge(Icons.Rounded.Category)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            genre.name.ifBlank { tr("Unknown genre") },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${genre.songs.size} ${tr("songs")}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Folders as the phone stores them, shown without the internal storage prefix. */
+internal fun folderLabel(path: String): String = path.removePrefix("/storage/emulated/0").trimStart('/').ifEmpty { "/" }
+
+@Composable
+fun FoldersTab(folders: List<Folder>, bottomPadding: Dp, onOpen: (Folder) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        CompactHeader("${folders.size} ${tr("folders")}") {}
+        FastScrollLazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            bottomInset = bottomPadding,
+            label = letterLabel { folders.getOrNull(it)?.name },
+        ) {
+            itemsIndexed(folders, key = { _, f -> f.path }) { i, folder ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 1.dp)
+                        .clip(groupShape(i, folders.size))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onOpen(folder) }
+                        .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBadge(Icons.Rounded.Folder)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(folder.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${folder.songs.size} ${tr("songs")} · ${folderLabel(folder.path)}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

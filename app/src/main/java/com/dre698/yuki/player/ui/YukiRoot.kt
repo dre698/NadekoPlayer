@@ -106,6 +106,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.yuki.player.data.Album
 import com.dre698.yuki.player.data.Artist
+import com.dre698.yuki.player.data.Folder
+import com.dre698.yuki.player.data.Genre
+import com.dre698.yuki.player.data.folderOf
 import com.dre698.yuki.player.data.Playlist
 import com.dre698.yuki.player.data.Song
 import com.dre698.yuki.player.yuki
@@ -115,6 +118,9 @@ import com.dre698.yuki.player.ui.screens.AddToPlaylistDialog
 import com.dre698.yuki.player.ui.screens.AlbumsTab
 import com.dre698.yuki.player.ui.screens.ArtistDetailScreen
 import com.dre698.yuki.player.ui.screens.ArtistsTab
+import com.dre698.yuki.player.ui.screens.FoldersTab
+import com.dre698.yuki.player.ui.screens.GenresTab
+import com.dre698.yuki.player.ui.screens.folderLabel
 import com.dre698.yuki.player.ui.screens.DetailScreen
 import com.dre698.yuki.player.ui.screens.FullPlayer
 import com.dre698.yuki.player.ui.screens.HomeTab
@@ -134,6 +140,9 @@ import com.dre698.yuki.player.i18n.tr
 private sealed interface Detail {
     data class OfAlbum(val id: Long) : Detail
     data class OfArtist(val name: String) : Detail
+    /** [name] is blank for songs without a genre. */
+    data class OfGenre(val name: String) : Detail
+    data class OfFolder(val path: String) : Detail
     data class OfPlaylist(val id: String) : Detail
     data object Settings : Detail
     /** One page of settings, opened from the list on [Settings]. */
@@ -348,6 +357,17 @@ private fun MainContent() {
         }
         byKey.values.map { (n, l) -> Artist(n, l) }.sortedBy { it.name.lowercase() }
     }
+    val genres = remember(songs) {
+        songs.groupBy { it.genre }
+            .map { (name, list) -> Genre(name, list) }
+            .sortedWith(compareBy<Genre>({ it.name.isBlank() }, { it.name.lowercase() }))
+    }
+    val folders = remember(songs) {
+        songs.mapNotNull { s -> folderOf(s.path)?.let { it to s } }
+            .groupBy({ it.first }, { it.second })
+            .map { (path, list) -> Folder(path, list) }
+            .sortedBy { it.name.lowercase() }
+    }
     val songsById = remember(songs) { songs.associateBy { it.id } }
 
     // Each library tab keeps its own order, saved across launches.
@@ -455,6 +475,22 @@ private fun MainContent() {
                     val a = albums.firstOrNull { it.id == d.id }
                     DetailScreen(a?.name.orEmpty(), a?.artist.orEmpty(), a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding, { detail = null })
                 }
+                d is Detail.OfGenre -> {
+                    val g = genres.firstOrNull { it.name == d.name }
+                    val list = g?.songs.orEmpty()
+                    DetailScreen(
+                        d.name.ifBlank { tr("Unknown genre") }, "${list.size} ${tr("songs")}", list,
+                        current?.id, playing, actions, bottomPadding, { detail = null },
+                    )
+                }
+                d is Detail.OfFolder -> {
+                    val f = folders.firstOrNull { it.path == d.path }
+                    val list = f?.songs.orEmpty()
+                    DetailScreen(
+                        f?.name.orEmpty(), folderLabel(d.path), list,
+                        current?.id, playing, actions, bottomPadding, { detail = null },
+                    )
+                }
                 d is Detail.OfArtist -> {
                     val a = artists.firstOrNull { it.name.equals(d.name, ignoreCase = true) }
                     ArtistDetailScreen(
@@ -547,6 +583,8 @@ private fun MainContent() {
                                 compact = true,
                             )
                         },
+                        { GenresTab(genres, bottomPadding) { detail = Detail.OfGenre(it.name) } },
+                        { FoldersTab(folders, bottomPadding) { detail = Detail.OfFolder(it.path) } },
                     ),
                 )
             }
