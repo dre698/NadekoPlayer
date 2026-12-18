@@ -1,69 +1,135 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package com.dre698.yuki.player.ui.components
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dre698.yuki.player.data.PlaylistStore
 import com.dre698.yuki.player.data.Song
 import com.dre698.yuki.player.data.TagEditor
 import com.dre698.yuki.player.data.formatTime
 import com.dre698.yuki.player.i18n.tr
 import com.dre698.yuki.player.ui.screens.SongArt
 import com.dre698.yuki.player.ui.screens.groupShape
+import com.dre698.yuki.player.yuki
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -110,10 +176,58 @@ private suspend fun loadFileInfo(context: Context, song: Song): FileInfo? = with
 
 private class InfoLine(val icon: ImageVector, val label: String, val value: String, val copy: Boolean = false)
 
-/** Details of one song: tags, the audio stream and where the file is. Tapping the path copies it. */
+private enum class ToneTarget(val label: String, val type: Int, val column: String, val icon: ImageVector) {
+    Ringtone("Ringtone", RingtoneManager.TYPE_RINGTONE, MediaStore.Audio.Media.IS_RINGTONE, Icons.Rounded.MusicNote),
+    Notification("Notification sound", RingtoneManager.TYPE_NOTIFICATION, MediaStore.Audio.Media.IS_NOTIFICATION, Icons.Rounded.NotificationsActive),
+    Alarm("Alarm sound", RingtoneManager.TYPE_ALARM, MediaStore.Audio.Media.IS_ALARM, Icons.Rounded.Alarm),
+}
+
+/** Makes [song] the default ringtone, notification or alarm sound. Returns an error message, or null on success. */
+private fun applyTone(context: Context, song: Song, target: ToneTarget): String? = try {
+    // Flag the file as a tone first; some phones only list flagged files. Not fatal when it is refused.
+    runCatching {
+        context.contentResolver.update(song.uri, ContentValues().apply { put(target.column, 1) }, null, null)
+    }
+    RingtoneManager.setActualDefaultRingtoneUri(context, target.type, song.uri)
+    null
+} catch (e: Exception) {
+    e.localizedMessage ?: e.javaClass.simpleName
+}
+
+/** Grows a little while pressed and returns 0..1, held for a moment after release so a tap is visible. */
 @Composable
-fun SongInfoSheet(song: Song, onDismiss: () -> Unit, onEditTags: ((Song) -> Unit)? = null) {
+private fun rememberPress(source: MutableInteractionSource): Float {
+    val pressed by source.collectIsPressedAsState()
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(pressed) {
+        if (pressed) held = true else {
+            kotlinx.coroutines.delay(180)
+            held = false
+        }
+    }
+    val fraction by animateFloatAsState(if (held) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 300f), label = "press")
+    return fraction
+}
+
+/**
+ * Everything about one song, after PixelPlayer's sheet: an Options tab with the actions and an Info tab with the
+ * tags, the audio stream and where the file is. Tapping the path copies it.
+ */
+@Composable
+fun SongInfoSheet(
+    song: Song,
+    onDismiss: () -> Unit,
+    onEditTags: ((Song) -> Unit)? = null,
+    onPlay: (Song) -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
+    onEnqueue: (Song) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+    /** Called after the file was deleted from the device. */
+    onDeleted: (Song) -> Unit = {},
+) {
     val context = LocalContext.current
+    val app = context.yuki
+    val scope = rememberCoroutineScope()
     val local = song.videoId == null
     val file by produceState<FileInfo?>(null, song.id) { if (local) value = loadFileInfo(context, song) }
     val tags by produceState<TagEditor.Tags?>(null, song.id) { if (local) value = TagEditor(context.applicationContext).read(song) }
@@ -150,6 +264,82 @@ fun SongInfoSheet(song: Song, onDismiss: () -> Unit, onEditTags: ((Song) -> Unit
         }
     }
 
+    // Favorite: the local list, or the like on the account for a YouTube Music song while signed in.
+    val playlists by app.playlists.playlists.collectAsStateWithLifecycle()
+    val localFav = playlists.any { it.id == PlaylistStore.FAVORITES_ID && song.id in it.songIds }
+    val vid = song.videoId
+    val loggedIn by app.yt.auth.loggedIn.collectAsStateWithLifecycle()
+    val liked by app.yt.liked.collectAsStateWithLifecycle()
+    val synced = vid != null && loggedIn
+    LaunchedEffect(synced) { if (synced) runCatching { app.yt.ensureLiked() } }
+    val favorite = if (vid != null && synced) vid in liked else localFav
+    fun toggleFavorite() {
+        val target = !favorite
+        val flipLocal = localFav != target
+        if (flipLocal) app.playlists.toggleFavorite(song.id, tr("Favorites"))
+        if (vid != null && synced) scope.launch {
+            runCatching { app.yt.setLiked(vid, target) }.onFailure {
+                if (flipLocal) app.playlists.toggleFavorite(song.id, tr("Favorites"))
+                Toast.makeText(context, tr("Couldn't update the like on YouTube Music"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Delete from the device. Android 11+ asks for the confirmation itself.
+    var confirmDelete by remember { mutableStateOf(false) }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) onDeleted(song)
+    }
+    fun deleteSong() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val request = MediaStore.createDeleteRequest(context.contentResolver, listOf(song.uri))
+                deleteLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            } else {
+                val done = context.contentResolver.delete(song.uri, null, null) > 0 || song.path?.let { File(it).delete() } == true
+                if (done) onDeleted(song) else Toast.makeText(context, tr("Couldn't delete this song"), Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, tr("Couldn't delete this song"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Set as ringtone / notification / alarm. Needs the "modify system settings" access once.
+    var showTonePicker by remember { mutableStateOf(false) }
+    var pendingTone by remember { mutableStateOf<ToneTarget?>(null) }
+    fun setTone(target: ToneTarget) {
+        scope.launch {
+            val error = withContext(Dispatchers.IO) { applyTone(context, song, target) }
+            val message = if (error == null) "${song.title}: ${tr(target.label)}" else "${tr("Couldn't set the sound")}: $error"
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+    val writeSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val target = pendingTone
+        pendingTone = null
+        if (target != null) {
+            if (Settings.System.canWrite(context)) setTone(target)
+            else Toast.makeText(context, tr("Allow changing system settings to set a sound"), Toast.LENGTH_LONG).show()
+        }
+    }
+    fun chooseTone(target: ToneTarget) {
+        if (Settings.System.canWrite(context)) {
+            setTone(target)
+        } else {
+            pendingTone = target
+            Toast.makeText(context, tr("Allow changing system settings to set a sound"), Toast.LENGTH_LONG).show()
+            runCatching {
+                writeSettingsLauncher.launch(
+                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            }.onFailure { pendingTone = null }
+        }
+    }
+
+    val pager = rememberPagerState(pageCount = { 2 })
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val maxPagerHeight = (screenHeight * 0.85f - 200f).coerceAtLeast(280f).dp
+
     // A window of its own, like the other overlays, so it never depends on where it is called from.
     Dialog(
         onDismissRequest = {},
@@ -161,75 +351,351 @@ fun SongInfoSheet(song: Song, onDismiss: () -> Unit, onEditTags: ((Song) -> Unit
         ),
     ) {
         PredictiveBottomSheet(onDismiss = onDismiss) {
-            val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SongArt(song, Modifier.size(88.dp), RoundedCornerShape(24.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(song.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            song.artists.joinToString(", "),
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                FilledTonalButton(
-                    shapes = ButtonDefaults.shapes(),
-                    onClick = { shareSong(context, song) },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                ) {
-                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(tr("Share"))
-                }
-                if (onEditTags != null && local && song.path != null) {
-                    FilledTonalButton(
-                        shapes = ButtonDefaults.shapes(),
-                        onClick = { onEditTags(song) },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    ) {
-                        Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Edit tags"))
-                    }
-                }
-                lines.forEachIndexed { i, line ->
+            Box(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(groupShape(i, lines.size))
-                            .background(scheme.surfaceContainerHigh)
-                            .then(
-                                if (line.copy) Modifier.clickable {
-                                    val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("path", line.value))
-                                    Toast.makeText(context, tr("Copied"), Toast.LENGTH_SHORT).show()
-                                } else Modifier,
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(80.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(line.icon, null, tint = scheme.primary, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(line.label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                            Text(line.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        SongArt(song, Modifier.size(80.dp), RoundedCornerShape(26.dp), px = 256)
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                song.title,
+                                fontSize = when {
+                                    song.title.length <= 10 -> 40.sp
+                                    song.title.length <= 18 -> 30.sp
+                                    else -> 22.sp
+                                },
+                                lineHeight = 1.15f.em,
+                                fontWeight = FontWeight.Light,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = 4.dp),
+                            )
+                        }
+                        if (onEditTags != null && local && song.path != null) {
+                            FilledTonalIconButton(
+                                onClick = { onEditTags(song) },
+                                modifier = Modifier.fillMaxHeight().padding(vertical = 6.dp),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = scheme.surfaceBright,
+                                    contentColor = scheme.onSurface,
+                                ),
+                            ) {
+                                Icon(Icons.Rounded.Edit, tr("Edit tags"), Modifier.padding(horizontal = 8.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+
+                    var transitioning by remember { mutableStateOf(false) }
+                    LaunchedEffect(pager.currentPage, pager.isScrollInProgress) {
+                        if (pager.isScrollInProgress) transitioning = true else {
+                            kotlinx.coroutines.delay(300)
+                            transitioning = false
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxPagerHeight)
+                            .animateContentSize(
+                                animationSpec = if (transitioning) tween(280, easing = FastOutSlowInEasing) else snap(),
+                                alignment = Alignment.TopCenter,
+                            ),
+                    ) {
+                        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val offset = page - (pager.currentPage + pager.currentPageOffsetFraction)
+                                        val progress = kotlin.math.abs(offset).coerceIn(0f, 1f)
+                                        scaleX = 1f + 0.15f * progress * (1f - progress)
+                                        translationX = offset * size.width * 0.15f
+                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    }
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (page == 0) 10.dp else 6.dp),
+                            ) {
+                                if (page == 0) {
+                                    TopActions(
+                                        favorite = favorite,
+                                        onPlay = { onDismiss(); onPlay(song) },
+                                        onFavorite = ::toggleFavorite,
+                                        onShare = { shareSong(context, song) },
+                                    )
+                                    QueueActions(
+                                        onQueue = { onDismiss(); onEnqueue(song) },
+                                        onNext = { onDismiss(); onPlayNext(song) },
+                                    )
+                                    LibraryActionsRow(
+                                        showDelete = local,
+                                        onPlaylist = { onDismiss(); onAddToPlaylist(song) },
+                                        onDelete = { if (Build.VERSION.SDK_INT >= 30) deleteSong() else confirmDelete = true },
+                                    )
+                                    if (local) {
+                                        FilledTonalButton(
+                                            onClick = { showTonePicker = true },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp),
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = scheme.secondaryContainer,
+                                                contentColor = scheme.onSecondaryContainer,
+                                            ),
+                                        ) {
+                                            Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(24.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(tr("Set as sound"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(80.dp))
+                                } else {
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        lines.forEach { line ->
+                                            InfoItem(line, RoundedCornerShape(8.dp)) {
+                                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("path", line.value))
+                                                Toast.makeText(context, tr("Copied"), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(80.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom tab bar
+                PrimaryTabRow(
+                    selectedTabIndex = pager.currentPage,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHighest)
+                        .padding(5.dp),
+                    containerColor = Color.Transparent,
+                    divider = {},
+                    indicator = {},
+                ) {
+                    TabAnimation(
+                        index = 0,
+                        title = tr("Options"),
+                        selectedIndex = pager.currentPage,
+                        onClick = { scope.launch { pager.animateScrollToPage(0) } },
+                        transformOrigin = TransformOrigin(0f, 0.5f),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Menu, tr("Options"), Modifier.padding(horizontal = 4.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr("OPTIONS"), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    TabAnimation(
+                        index = 1,
+                        title = tr("Info"),
+                        selectedIndex = pager.currentPage,
+                        onClick = { scope.launch { pager.animateScrollToPage(1) } },
+                        transformOrigin = TransformOrigin(1f, 0.5f),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Info, tr("Info"), Modifier.padding(horizontal = 4.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(tr("INFO"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
+        }
+    }
+
+    if (showTonePicker) {
+        PredictiveAlertDialog(
+            onDismiss = { showTonePicker = false },
+            title = tr("Set as sound"),
+            confirmButton = {},
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { showTonePicker = false }) { Text(tr("Cancel")) } },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ToneTarget.entries.forEachIndexed { i, target ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(groupShape(i, ToneTarget.entries.size))
+                            .background(scheme.surfaceContainerHigh)
+                            .clickable { showTonePicker = false; chooseTone(target) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(target.icon, null, tint = scheme.primary)
+                        Spacer(Modifier.width(16.dp))
+                        Text(tr(target.label), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        PredictiveAlertDialog(
+            onDismiss = { confirmDelete = false },
+            title = tr("Delete song?"),
+            confirmButton = {
+                Button(shapes = ButtonDefaults.shapes(), onClick = { confirmDelete = false; deleteSong() }) { Text(tr("Delete")) }
+            },
+            dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
+        ) {
+            Text(tr("This removes the file from your device."))
+        }
+    }
+}
+
+@Composable
+private fun InfoItem(line: InfoLine, shape: Shape, onCopy: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(shape).then(if (line.copy) Modifier.clickable(onClick = onCopy) else Modifier),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = { Text(line.label) },
+            supportingContent = { Text(line.value) },
+            leadingContent = { Icon(line.icon, line.label) },
+        )
+    }
+}
+
+/** Play (wide), favorite and share; the one being pressed grows at the expense of the others. */
+@Composable
+private fun TopActions(favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onShare: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val playSource = remember { MutableInteractionSource() }
+    val favSource = remember { MutableInteractionSource() }
+    val shareSource = remember { MutableInteractionSource() }
+    val play = rememberPress(playSource)
+    val fav = rememberPress(favSource)
+    val share = rememberPress(shareSource)
+    val playWeight = (0.5f + 0.08f * play - 0.05f * fav - 0.05f * share).coerceAtLeast(0.1f)
+    val favWeight = (0.25f + 0.08f * fav - 0.04f * play - 0.03f * share).coerceAtLeast(0.05f)
+    val shareWeight = (0.25f + 0.08f * share - 0.04f * play - 0.03f * fav).coerceAtLeast(0.05f)
+
+    val favRadius by animateDpAsState(if (favorite) 26.dp else 60.dp, tween(300), label = "favorite corner")
+    val favContainer by animateColorAsState(if (favorite) scheme.primary else scheme.surfaceVariant, tween(300), label = "favorite container")
+    val favContent by animateColorAsState(if (favorite) scheme.onPrimary else scheme.onSurfaceVariant, tween(300), label = "favorite content")
+
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onPlay,
+            modifier = Modifier.weight(playWeight).heightIn(min = 80.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer),
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            shape = RoundedCornerShape(26.dp),
+            interactionSource = playSource,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, tr("Play"))
+            Spacer(Modifier.width(6.dp))
+            Text(tr("Play"), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        FilledIconButton(
+            onClick = onFavorite,
+            modifier = Modifier.weight(favWeight).fillMaxHeight(),
+            shape = RoundedCornerShape(favRadius),
+            interactionSource = favSource,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = favContainer, contentColor = favContent),
+        ) {
+            Icon(
+                if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                tr("Favorite"),
+                Modifier.size(32.dp),
+            )
+        }
+        FilledTonalIconButton(
+            onClick = onShare,
+            modifier = Modifier.weight(shareWeight).fillMaxHeight(),
+            shape = CircleShape,
+            interactionSource = shareSource,
+        ) {
+            Icon(Icons.Rounded.Share, tr("Share"), Modifier.size(32.dp))
+        }
+    }
+}
+
+/** A pill button that takes part in a row where the pressed one grows. */
+@Composable
+private fun PillButton(
+    modifier: Modifier,
+    container: Color,
+    content: Color,
+    icon: ImageVector,
+    label: String,
+    source: MutableInteractionSource,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 66.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = content),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        shape = CircleShape,
+        interactionSource = source,
+    ) {
+        Icon(icon, label)
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun QueueActions(onQueue: () -> Unit, onNext: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val queueSource = remember { MutableInteractionSource() }
+    val nextSource = remember { MutableInteractionSource() }
+    val queue = rememberPress(queueSource)
+    val next = rememberPress(nextSource)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(
+            Modifier.weight((0.6f + 0.08f * queue - 0.08f * next).coerceAtLeast(0.1f)),
+            scheme.tertiaryContainer, scheme.onTertiaryContainer,
+            Icons.AutoMirrored.Rounded.QueueMusic, tr("Add to queue"), queueSource, onQueue,
+        )
+        PillButton(
+            Modifier.weight((0.4f + 0.08f * next - 0.08f * queue).coerceAtLeast(0.1f)),
+            scheme.tertiary, scheme.onTertiary,
+            Icons.AutoMirrored.Rounded.QueueMusic, tr("Next"), nextSource, onNext,
+        )
+    }
+}
+
+@Composable
+private fun LibraryActionsRow(showDelete: Boolean, onPlaylist: () -> Unit, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val playlistSource = remember { MutableInteractionSource() }
+    val deleteSource = remember { MutableInteractionSource() }
+    val playlist = rememberPress(playlistSource)
+    val delete = rememberPress(deleteSource)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(
+            Modifier.weight((0.5f + 0.08f * playlist - 0.08f * delete).coerceAtLeast(0.1f)),
+            scheme.secondaryContainer, scheme.onSecondaryContainer,
+            Icons.AutoMirrored.Rounded.PlaylistAdd, tr("Playlist"), playlistSource, onPlaylist,
+        )
+        if (showDelete) {
+            PillButton(
+                Modifier.weight((0.5f + 0.08f * delete - 0.08f * playlist).coerceAtLeast(0.1f)),
+                scheme.errorContainer, scheme.onErrorContainer,
+                Icons.Rounded.DeleteForever, tr("Delete"), deleteSource, onDelete,
+            )
         }
     }
 }

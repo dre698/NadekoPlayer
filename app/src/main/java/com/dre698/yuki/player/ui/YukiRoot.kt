@@ -715,6 +715,14 @@ private fun MainContent() {
             song = song,
             onDismiss = { infoTarget = null },
             onEditTags = { infoTarget = null; tagTarget = it },
+            onPlay = { app.controller.play(listOf(it), 0) },
+            onPlayNext = { actions.onPlayNext(it) },
+            onEnqueue = { actions.onEnqueue(it) },
+            onAddToPlaylist = { addTarget = it },
+            onDeleted = {
+                infoTarget = null
+                scope.launch { app.repo.refresh() }
+            },
         )
     }
 
