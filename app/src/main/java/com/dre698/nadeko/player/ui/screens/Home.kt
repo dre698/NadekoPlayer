@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
@@ -48,7 +50,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.i18n.tr
 import com.dre698.nadeko.player.nadeko
+import java.time.LocalDate
+import java.time.format.TextStyle
 import java.util.Calendar
+import java.util.Locale
 import kotlin.random.Random
 
 private const val MIX_SIZE = 20
@@ -94,13 +99,14 @@ fun HomeTab(
     }
     val totalPlays = plays.sumOf { it.count }
     val totalMs = remember(plays, byId) { plays.sumOf { it.ms + (byId[it.id]?.durationMs ?: 0L) * it.base } }
-    val topArtist = remember(plays, byId) {
-        val weight = HashMap<String, Int>()
-        for (p in plays) {
-            val artist = byId[p.id]?.artists?.firstOrNull() ?: continue
-            weight[artist] = (weight[artist] ?: 0) + p.count
-        }
-        weight.maxByOrNull { it.value }?.key
+    // The song with the most listening time (plays from before time tracking count by song length).
+    val topSong = remember(plays, byId) {
+        plays.mapNotNull { p -> byId[p.id]?.let { Triple(it, p.count, p.ms + it.durationMs * p.base) } }.maxByOrNull { it.third }
+    }
+    val dailyMs by app.history.dailyMs.collectAsStateWithLifecycle()
+    val weekMs = remember(plays, dailyMs) {
+        val today = app.history.today()
+        (today - 6..today).map { it to (dailyMs[it] ?: 0L) }
     }
 
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
@@ -192,7 +198,7 @@ fun HomeTab(
             }
 
             if (plays.isNotEmpty()) {
-                item(key = "stats") { StatsCard(totalPlays, totalMs, streak, topArtist, onOpenStats) }
+                item(key = "stats") { StatsCard(totalPlays, totalMs, streak, topSong, weekMs, onOpenStats) }
             }
         }
     }
@@ -262,27 +268,89 @@ private fun RecentCard(song: Song, onClick: () -> Unit) {
     }
 }
 
+/** Listening summary: a header, the total time, a few numbers, the top song and the last seven days as bars. */
 @Composable
-private fun StatsCard(plays: Int, listenedMs: Long, streak: Int, topArtist: String?, onClick: () -> Unit) {
+private fun StatsCard(
+    plays: Int,
+    listenedMs: Long,
+    streak: Int,
+    topSong: Triple<Song, Int, Long>?,
+    week: List<Pair<Long, Long>>,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = scheme.surfaceContainerHigh,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(tr("Listening stats"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Stat("$plays", tr("Plays"), Modifier.weight(0.8f))
-                Stat(formatListened(listenedMs), tr("Listening time"), Modifier.weight(1.4f))
-                Stat("$streak", tr("Day streak"), Modifier.weight(1f))
+        Column {
+            // Header band, a step darker than the card.
+            Row(
+                Modifier.fillMaxWidth().background(scheme.surfaceContainer).padding(start = 24.dp, end = 20.dp, top = 18.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Listening stats"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(tr("All time"), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                }
+                Box(Modifier.size(40.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = scheme.onPrimaryContainer)
+                }
             }
-            if (topArtist != null) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text(formatListened(listenedMs), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Stat("$plays", tr("Plays"), Modifier.weight(1f))
+                    Stat(formatListened(week.sumOf { it.second }), tr("This week"), Modifier.weight(1f))
+                    Stat("$streak", tr("Day streak"), Modifier.weight(1f))
+                }
+                if (topSong != null) {
+                    val (song, count, _) = topSong
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SongArt(song, Modifier.size(52.dp), RoundedCornerShape(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Top song"), style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+                            Text(song.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${song.artist} · $count ${tr("plays")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                WeekBars(week)
+            }
+        }
+    }
+}
+
+/** Time listened on each of the last seven days; today is the accent color. */
+@Composable
+private fun WeekBars(week: List<Pair<Long, Long>>) {
+    val scheme = MaterialTheme.colorScheme
+    val peak = (week.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
+    Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+        week.forEachIndexed { index, (day, ms) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height((64.dp * (ms.toFloat() / peak)).coerceAtLeast(10.dp))
+                        .clip(CircleShape)
+                        .background(if (index == week.lastIndex) scheme.primary else scheme.primary.copy(alpha = 0.35f)),
+                )
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "${tr("Top artist")}: $topArtist",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Clip,
                 )
             }
         }
