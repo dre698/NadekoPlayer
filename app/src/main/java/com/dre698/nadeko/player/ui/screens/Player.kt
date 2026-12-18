@@ -389,7 +389,7 @@ fun FullPlayer(
                             .edgeFade({ topPx }, { bottomPx })
                             .padding(horizontal = 24.dp),
                     ) {
-                        LyricsBlock(s, playing, staticLyrics, lyricsScale, onChooseFile = { picker.launch(arrayOf("*/*")) })
+                        LyricsBlock(s, playing, staticLyrics, lyricsScale, topPx, bottomPx, onChooseFile = { picker.launch(arrayOf("*/*")) })
                     }
                 }
                 Column(
@@ -791,9 +791,14 @@ private fun LyricsBlock(
     playing: Boolean,
     static: Boolean,
     textScale: Float,
+    topInsetPx: Int,
+    bottomInsetPx: Int,
     onChooseFile: () -> Unit,
 ) {
     val app = LocalContext.current.nadeko
+    // Loading and message states sit between the bars that overlay the page, not on the screen centre.
+    val density = LocalDensity.current
+    val barInsets = Modifier.padding(top = with(density) { topInsetPx.toDp() }, bottom = with(density) { bottomInsetPx.toDp() })
     val ui by app.lyrics.state.collectAsStateWithLifecycle()
     LaunchedEffect(song.id) { app.lyrics.ensure(song) }
     val settings = app.settings
@@ -829,8 +834,8 @@ private fun LyricsBlock(
                     align = align,
                     textScale = textScale * lyricsSize / 100f,
                 )
-                LyricsUi.Idle, LyricsUi.Loading -> LoadingIndicator()
-                LyricsUi.NotFound, LyricsUi.Error -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LyricsUi.Idle, LyricsUi.Loading -> Box(Modifier.fillMaxSize().then(barInsets), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                LyricsUi.NotFound, LyricsUi.Error -> Column(Modifier.fillMaxSize().then(barInsets), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(
                         if (state == LyricsUi.Error) tr("Couldn't load lyrics. Check your connection.") else tr("No lyrics found."),
                         textAlign = TextAlign.Center,
