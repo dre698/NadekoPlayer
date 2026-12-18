@@ -148,6 +148,7 @@ fun SettingsScreen(
                 ) { settings.themeMode.set(it) }
             }
             SwitchRow(tr("Pure black"), tr("Use black backgrounds in the dark theme"), settings.amoledBlack)
+            SwitchRow(tr("Compact bars"), tr("A smaller navigation bar and mini player"), settings.compactBars)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
             }

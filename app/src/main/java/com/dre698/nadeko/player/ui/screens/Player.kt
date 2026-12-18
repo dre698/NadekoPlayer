@@ -176,7 +176,7 @@ import com.dre698.nadeko.player.i18n.tr
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     val controller = LocalContext.current.nadeko.controller
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
     val position by controller.positionMs.collectAsStateWithLifecycle()
@@ -206,33 +206,34 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier) 
                 },
             ),
         // Square bottom corners: the nav bar docks flush underneath.
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
+        shape = RoundedCornerShape(topStart = if (compact) 28.dp else 32.dp, topEnd = if (compact) 28.dp else 32.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
         color = scheme.secondaryContainer,
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
     ) {
         Column {
-            Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SongArt(song, Modifier.size(48.dp), RoundedCornerShape(if (playing) 24.dp else 16.dp))
-                Spacer(Modifier.width(12.dp))
+            val unit = if (compact) 40.dp else 48.dp
+            Row(Modifier.padding(if (compact) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SongArt(song, Modifier.size(unit), RoundedCornerShape(if (playing) unit / 2 else if (compact) 14.dp else 16.dp))
+                Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = scheme.onSecondaryContainer)
+                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
                     Text(song.artists.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
                 }
                 MorphIconButton(
                     onClick = controller::togglePlay,
                     container = scheme.primary,
                     content = scheme.onPrimary,
-                    width = 48.dp,
-                    height = 48.dp,
-                    restCorner = if (playing) 14.dp else 24.dp,
+                    width = unit,
+                    height = unit,
+                    restCorner = if (playing) (if (compact) 12.dp else 14.dp) else unit / 2,
                 ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(if (compact) 2.dp else 6.dp))
                 IconButton(shapes = IconButtonDefaults.shapes(), onClick = controller::next) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
             }
             LinearWavyProgressIndicator(
                 progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 6.dp else 8.dp),
                 color = scheme.primary,
                 trackColor = scheme.onSecondaryContainer.copy(alpha = 0.15f),
             )

@@ -87,6 +87,8 @@ object I18n {
         "Dark" to "Gelap",
         "Pure black" to "Hitam pekat",
         "Use black backgrounds in the dark theme" to "Pakai latar hitam di tema gelap",
+        "Compact bars" to "Bar ringkas",
+        "A smaller navigation bar and mini player" to "Bar navigasi dan mini player yang lebih kecil",
         "File info" to "Info file",
         "Show sample rate, bitrate and codec under the seek bar" to "Tampilkan sample rate, bitrate, dan codec di bawah seekbar",
         "Playback" to "Pemutaran",

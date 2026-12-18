@@ -382,8 +382,9 @@ private fun MainContent() {
 
     // The floating bar and mini player sit on top of the content, so lists need room below them.
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val barBlock = navInset + 12.dp + 64.dp
-    val bottomPadding = barBlock + if (current != null) 100.dp else 16.dp
+    val compactBars by app.settings.compactBars.flow.collectAsStateWithLifecycle()
+    val barBlock = navInset + 12.dp + if (compactBars) 56.dp else 64.dp
+    val bottomPadding = barBlock + if (current != null) (if (compactBars) 84.dp else 100.dp) else 16.dp
 
     // Back from another tab drags the page transition to Home. Declared before the pages so a search bar
     // inside them keeps the gesture while it is open.
@@ -542,6 +543,7 @@ private fun MainContent() {
                 MiniPlayer(
                     s,
                     onExpand = { setExpanded(true) },
+                    compact = compactBars,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 2.dp)
@@ -560,6 +562,7 @@ private fun MainContent() {
                 detail = null
             },
             attached = current != null,
+            compact = compactBars,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(start = 12.dp, end = 12.dp, bottom = navInset + 12.dp)

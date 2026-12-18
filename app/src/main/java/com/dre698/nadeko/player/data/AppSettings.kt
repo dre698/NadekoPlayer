@@ -79,6 +79,9 @@ class AppSettings(context: Context) {
     /** Pure black backgrounds in the dark theme. */
     val amoledBlack = BoolPref(prefs, "amoled_black", false)
 
+    /** A smaller floating nav bar and mini player. */
+    val compactBars = BoolPref(prefs, "compact_bars", false)
+
     /** Pause when headphones are unplugged or the Bluetooth device disconnects. */
     val pauseOnUnplug = BoolPref(prefs, "pause_on_unplug", true)
     val skipSilence = BoolPref(prefs, "skip_silence", false)

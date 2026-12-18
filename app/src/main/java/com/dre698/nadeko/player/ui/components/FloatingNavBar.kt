@@ -42,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import com.dre698.nadeko.player.i18n.tr
@@ -54,6 +55,10 @@ private val BarMaxWidth = 400.dp
 private val IconSize = 24.dp
 private val LabelGap = 8.dp
 private val BarCorner = 32.dp
+
+private val CompactBarHeight = 56.dp
+private val CompactIconSize = 22.dp
+private val CompactBarCorner = 28.dp
 
 /** The spring may overshoot a little past 1 for a soft bounce, but never below 0. */
 private const val MaxExpansion = 1.1f
@@ -71,8 +76,14 @@ fun FloatingNavBar(
     modifier: Modifier = Modifier,
     /** Flattens the top corners so the bar docks under the mini player. */
     attached: Boolean = false,
+    /** A smaller bar: shorter, with a smaller icon and corners. */
+    compact: Boolean = false,
 ) {
     if (destinations.isEmpty()) return
+
+    val barHeight = if (compact) CompactBarHeight else BarHeight
+    val iconSize = if (compact) CompactIconSize else IconSize
+    val barCorner = if (compact) CompactBarCorner else BarCorner
 
     val barColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val pillColor = MaterialTheme.colorScheme.secondaryContainer
@@ -102,7 +113,7 @@ fun FloatingNavBar(
         )
     }
 
-    val topCorner by animateDpAsState(if (attached) 0.dp else 32.dp, label = "navTopCorner")
+    val topCorner by animateDpAsState(if (attached) 0.dp else barCorner, label = "navTopCorner")
     val flush = animateFloatAsState(if (attached) 1f else 0f, label = "navFlush")
 
     BoxWithConstraints(
@@ -111,7 +122,7 @@ fun FloatingNavBar(
     ) {
         Surface(
             modifier = Modifier.width(maxWidth.coerceAtMost(BarMaxWidth)),
-            shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = 32.dp, bottomEnd = 32.dp),
+            shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = barCorner, bottomEnd = barCorner),
             color = barColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
@@ -120,7 +131,7 @@ fun FloatingNavBar(
             Layout(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(BarHeight)
+                    .height(barHeight)
                     .padding(BarPadding)
                     .selectableGroup(),
                 content = {
@@ -137,6 +148,7 @@ fun FloatingNavBar(
                                 else -> 0
                             },
                             flush = flush,
+                            iconSize = iconSize,
                             onClick = { if (index != selectedIndex) onSelect(index) },
                         )
                     }
@@ -145,7 +157,7 @@ fun FloatingNavBar(
                 val n = measurables.size
                 val total = constraints.maxWidth
                 val height = constraints.maxHeight
-                val iconPx = IconSize.roundToPx()
+                val iconPx = iconSize.roundToPx()
                 val gapPx = LabelGap.roundToPx()
 
                 val contents = FloatArray(n) { i ->
@@ -184,6 +196,7 @@ private fun NavItem(
     pillColor: Color,
     edge: Int,
     flush: State<Float>,
+    iconSize: Dp,
     onClick: () -> Unit,
 ) {
     val tint = if (selected) {
@@ -233,7 +246,7 @@ private fun NavItem(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(destination.icon, tr(destination.label), Modifier.size(IconSize), tint = tint)
+        Icon(destination.icon, tr(destination.label), Modifier.size(iconSize), tint = tint)
         // The label's width follows the expansion, so the icon glides into place. Never negative.
         Text(
             text = tr(destination.label),
