@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
@@ -183,6 +184,15 @@ fun SongInfoSheet(song: Song, onDismiss: () -> Unit, onEditTags: ((Song) -> Unit
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                FilledTonalButton(
+                    shapes = ButtonDefaults.shapes(),
+                    onClick = { shareSong(context, song) },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr("Share"))
                 }
                 if (onEditTags != null && local && song.path != null) {
                     FilledTonalButton(

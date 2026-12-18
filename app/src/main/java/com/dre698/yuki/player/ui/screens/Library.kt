@@ -60,6 +60,7 @@ import com.dre698.yuki.player.ui.components.FastScrollLazyColumn
 import com.dre698.yuki.player.ui.components.FastScrollLazyGrid
 import com.dre698.yuki.player.ui.components.SortButton
 import androidx.compose.material.icons.rounded.MoreVert
+import com.dre698.yuki.player.ui.components.shareSong
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -190,6 +191,7 @@ fun SongRow(
     showArt: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val tint = if (isCurrent) scheme.onSecondaryContainer else scheme.onSurface
     Row(
@@ -232,6 +234,7 @@ fun SongRow(
                     )
                     ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
                 }
+                ExpressiveMenuItem(text = { Text(tr("Share")) }, onClick = { menu = false; shareSong(context, song) })
                 ExpressiveMenuItem(text = { Text(tr("Song info")) }, onClick = { menu = false; actions.onSongInfo(song) })
                 if (song.videoId == null && song.path != null) {
                     ExpressiveMenuItem(text = { Text(tr("Edit tags")) }, onClick = { menu = false; actions.onEditTags(song) })

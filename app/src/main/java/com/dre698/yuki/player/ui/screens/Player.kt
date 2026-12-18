@@ -137,6 +137,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -999,6 +1003,12 @@ private fun QueueSheet(onDismiss: () -> Unit) {
         // Open with the playing song at the top, the played ones just above it.
         val start = if (played.isEmpty()) 0 else played.size + 1
         val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
+        // Dragging reorders this copy only; the player is told once, when the finger lifts.
+        val local = remember(upcoming) { upcoming.toMutableStateList() }
+        val upcomingNow by rememberUpdatedState(upcoming)
+        val localNow by rememberUpdatedState(local)
+        var dragKey by remember { mutableStateOf<String?>(null) }
+        var dragY by remember { mutableFloatStateOf(0f) }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = navInset + 16.dp)) {
             if (played.isNotEmpty()) {
                 item(key = "played-label") { QueueLabel(tr("Played")) }
@@ -1012,14 +1022,54 @@ private fun QueueSheet(onDismiss: () -> Unit) {
                     QueueRow(entries[cur], RoundedCornerShape(36.dp), QueueState.Current, { controller.skipTo(entries[cur].window) }, null, Modifier.animateItem())
                 }
             }
-            if (upcoming.isNotEmpty()) {
-                item(key = "up-label") { QueueLabel("${tr("Up next")} · ${upcoming.size}") }
-                itemsIndexed(upcoming, key = { _, e -> "u${e.window}" }) { i, e ->
-                    val shape = groupShape(i, upcoming.size)
+            if (local.isNotEmpty()) {
+                item(key = "up-label") { QueueLabel("${tr("Up next")} · ${local.size}") }
+                itemsIndexed(local, key = { _, e -> "u${e.window}" }) { i, e ->
+                    val key = "u${e.window}"
+                    val dragging = dragKey == key
+                    val shape = groupShape(i, local.size)
                     val remove = { controller.removeFromQueue(e.window) }
+                    // In shuffle the list is the shuffled order, which a move would not follow; no handle there.
+                    val handle = if (shuffle) null else Modifier.pointerInput(key) {
+                        val finish = {
+                            val from = upcomingNow.indexOfFirst { it.window == e.window }
+                            val to = localNow.indexOfFirst { it.window == e.window }
+                            dragKey = null
+                            dragY = 0f
+                            if (from >= 0 && to >= 0 && from != to) controller.moveInQueue(e.window, upcomingNow[to].window)
+                        }
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                dragKey = key
+                                dragY = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragY += amount.y
+                                val at = localNow.indexOfFirst { it.window == e.window }
+                                val size = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: 0
+                                if (at >= 0 && size > 0) {
+                                    if (dragY > size && at < localNow.lastIndex) {
+                                        localNow.add(at + 1, localNow.removeAt(at))
+                                        dragY -= size
+                                    } else if (dragY < -size && at > 0) {
+                                        localNow.add(at - 1, localNow.removeAt(at))
+                                        dragY += size
+                                    }
+                                }
+                            },
+                            onDragEnd = { finish() },
+                            onDragCancel = { finish() },
+                        )
+                    }
                     // Swipe either way to drop a song from the queue; the neighbours slide up to close the gap.
-                    SwipeToRemove(shape, onRemove = { remove() }, modifier = Modifier.animateItem()) {
-                        QueueRow(e, shape, QueueState.Upcoming, { controller.skipTo(e.window) }, { remove() })
+                    // The dragged row follows the finger, so it skips the placement animation.
+                    SwipeToRemove(
+                        shape,
+                        onRemove = { remove() },
+                        modifier = if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY } else Modifier.animateItem(),
+                    ) {
+                        QueueRow(e, shape, QueueState.Upcoming, { controller.skipTo(e.window) }, { remove() }, dragHandle = handle)
                     }
                 }
             }
@@ -1039,7 +1089,15 @@ private fun QueueLabel(text: String) {
 }
 
 @Composable
-private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick: () -> Unit, onRemove: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun QueueRow(
+    entry: QueueEntry,
+    shape: Shape,
+    state: QueueState,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    dragHandle: Modifier? = null,
+) {
     val scheme = MaterialTheme.colorScheme
     val current = state == QueueState.Current
     val dim = if (state == QueueState.Played) 0.55f else 1f
@@ -1076,6 +1134,14 @@ private fun QueueRow(entry: QueueEntry, shape: Shape, state: QueueState, onClick
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (dragHandle != null) {
+            Icon(
+                Icons.Rounded.DragHandle,
+                tr("Reorder"),
+                dragHandle.padding(horizontal = 8.dp).size(24.dp),
+                tint = scheme.onSurfaceVariant,
             )
         }
         if (onRemove != null) {

@@ -316,6 +316,13 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         if (window in 0 until it.mediaItemCount && window != it.currentMediaItemIndex) it.removeMediaItem(window)
     }
 
+    /** Moves an upcoming song to another upcoming position; both are timeline windows. */
+    fun moveInQueue(from: Int, to: Int) = withController {
+        val n = it.mediaItemCount
+        val current = it.currentMediaItemIndex
+        if (from in 0 until n && to in 0 until n && from != to && from != current && to != current) it.moveMediaItem(from, to)
+    }
+
     fun setSpeed(value: Float) = withController { c ->
         c.setPlaybackParameters(PlaybackParameters(value, 1f))
         _speed.value = value

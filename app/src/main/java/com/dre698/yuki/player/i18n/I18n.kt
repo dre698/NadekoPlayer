@@ -130,6 +130,8 @@ object I18n {
         "Pause on unplug" to "Jeda saat dicabut",
         "Pause when headphones are unplugged or Bluetooth disconnects" to "Jeda saat headphone dicabut atau Bluetooth terputus",
         "Skip silence" to "Lewati hening",
+        "Share" to "Bagikan",
+        "Reorder" to "Urutkan",
         "Fade between songs" to "Pudar antar lagu",
         "Fade out the end of a song and fade in the next" to "Lagu memudar di akhir, lagu berikutnya muncul perlahan",
         "Transition" to "Transisi",
