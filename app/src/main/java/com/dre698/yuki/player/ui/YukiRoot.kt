@@ -122,6 +122,8 @@ import com.dre698.yuki.player.ui.screens.LibraryScreen
 import com.dre698.yuki.player.ui.screens.LibraryActions
 import com.dre698.yuki.player.ui.screens.MiniPlayer
 import com.dre698.yuki.player.ui.screens.PlaylistsTab
+import com.dre698.yuki.player.ui.screens.SettingsCategory
+import com.dre698.yuki.player.ui.screens.SettingsCategoryScreen
 import com.dre698.yuki.player.ui.screens.SettingsScreen
 import com.dre698.yuki.player.ui.screens.StatsScreen
 import com.dre698.yuki.player.ui.screens.StreamingSourcesScreen
@@ -134,6 +136,8 @@ private sealed interface Detail {
     data class OfArtist(val name: String) : Detail
     data class OfPlaylist(val id: String) : Detail
     data object Settings : Detail
+    /** One page of settings, opened from the list on [Settings]. */
+    data class SettingsPage(val category: SettingsCategory) : Detail
     data object Stats : Detail
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
@@ -146,11 +150,12 @@ private sealed interface Detail {
     data class OfYtArtist(val id: String, val name: String, val from: Detail? = null) : Detail
 }
 
-/** How deep a page sits: tabs, then detail pages, then the pages opened from settings. */
+/** How deep a page sits: tabs, then detail pages, then settings pages, then the pages opened from those. */
 private val Detail?.depth: Int
     get() = when (this) {
         null -> 0
-        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder, Detail.Equalizer, Detail.StreamingSources -> 2
+        is Detail.SettingsPage -> 2
+        Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder, Detail.Equalizer, Detail.StreamingSources -> 3
         is Detail.OfYt -> 1 + from.depth
         is Detail.OfYtAlbum -> 1 + from.depth
         is Detail.OfYtArtist -> 1 + from.depth
@@ -162,7 +167,12 @@ private val Detail?.parent: Detail?
         is Detail.OfYt -> from
         is Detail.OfYtAlbum -> from
         is Detail.OfYtArtist -> from
-        else -> if (depth == 2) Detail.Settings else null
+        is Detail.SettingsPage -> Detail.Settings
+        Detail.ArtistSeparators, Detail.ExcludedFolders -> Detail.SettingsPage(SettingsCategory.LIBRARY)
+        Detail.LyricsSourceOrder -> Detail.SettingsPage(SettingsCategory.LYRICS)
+        Detail.Equalizer -> Detail.SettingsPage(SettingsCategory.PLAYBACK)
+        Detail.StreamingSources -> Detail.SettingsPage(SettingsCategory.STREAMING)
+        else -> null
     }
 
 private val destinations = listOf(
@@ -463,18 +473,24 @@ private fun MainContent() {
                 d is Detail.Stats -> StatsScreen(songs, current?.id, actions, bottomPadding) { detail = null }
                 d is Detail.Settings -> SettingsScreen(
                     bottomPadding,
+                    onOpenCategory = { detail = Detail.SettingsPage(it) },
+                    onBack = { detail = null },
+                )
+                d is Detail.SettingsPage -> SettingsCategoryScreen(
+                    d.category,
+                    bottomPadding,
                     onOpenArtistSeparators = { detail = Detail.ArtistSeparators },
                     onOpenExcludedFolders = { detail = Detail.ExcludedFolders },
                     onOpenLyricsSourceOrder = { detail = Detail.LyricsSourceOrder },
                     onOpenEqualizer = { detail = Detail.Equalizer },
                     onOpenStreamingSources = { detail = Detail.StreamingSources },
-                    onBack = { detail = null },
+                    onBack = { detail = Detail.Settings },
                 )
-                d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = Detail.Settings }
-                d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = Detail.Settings }
-                d is Detail.LyricsSourceOrder -> LyricsSourceOrderScreen(bottomPadding) { detail = Detail.Settings }
-                d is Detail.Equalizer -> EqualizerScreen(bottomPadding) { detail = Detail.Settings }
-                d is Detail.StreamingSources -> StreamingSourcesScreen(bottomPadding) { detail = Detail.Settings }
+                d is Detail.ArtistSeparators -> ArtistSeparatorsScreen(bottomPadding) { detail = d.parent }
+                d is Detail.ExcludedFolders -> ExcludedFoldersScreen(bottomPadding) { detail = d.parent }
+                d is Detail.LyricsSourceOrder -> LyricsSourceOrderScreen(bottomPadding) { detail = d.parent }
+                d is Detail.Equalizer -> EqualizerScreen(bottomPadding) { detail = d.parent }
+                d is Detail.StreamingSources -> StreamingSourcesScreen(bottomPadding) { detail = d.parent }
                 d is Detail.OfPlaylist -> {
                     val p = playlists.firstOrNull { it.id == d.id }
                     val remoteById = app.yt.remote.all().associateBy { it.id }

@@ -2,90 +2,564 @@
 
 package com.dre698.yuki.player.ui.screens
 
-import com.dre698.yuki.player.ui.components.PredictiveAlertDialog
-import com.dre698.yuki.player.ui.components.RemovableChip
-import com.dre698.yuki.player.ui.components.ExpressiveTextField
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material3.IconButtonDefaults
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import android.widget.Toast
-import androidx.compose.ui.draw.clip
-import com.dre698.yuki.player.ui.components.ChoiceGroup
-import com.dre698.yuki.player.ui.components.CollapsingPage
-import com.dre698.yuki.player.ui.components.ExpressiveSwitch
-import com.dre698.yuki.player.ui.components.segment
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewCarousel
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.dre698.yuki.player.data.ArtistSplit
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.yuki.player.BuildConfig
 import com.dre698.yuki.player.data.ArtistImages
+import com.dre698.yuki.player.data.ArtistSplit
 import com.dre698.yuki.player.data.BoolPref
 import com.dre698.yuki.player.data.StringPref
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import com.dre698.yuki.player.yuki
 import com.dre698.yuki.player.i18n.tr
 import com.dre698.yuki.player.stream.AudioQuality
+import com.dre698.yuki.player.ui.components.ChoiceGroup
+import com.dre698.yuki.player.ui.components.CollapsingPage
+import com.dre698.yuki.player.ui.components.ExpressiveSearchField
+import com.dre698.yuki.player.ui.components.ExpressiveSwitch
+import com.dre698.yuki.player.ui.components.ExpressiveTextField
+import com.dre698.yuki.player.ui.components.PredictiveAlertDialog
+import com.dre698.yuki.player.ui.components.RemovableChip
+import com.dre698.yuki.player.ui.components.segment
+import com.dre698.yuki.player.yuki
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The pages of settings. The main page only lists these; each one is a page of its own, so a long
+ * list of switches never scrolls past a screen or two. Texts are English and run through [tr] when drawn.
+ */
+enum class SettingsCategory(val id: String, val title: String, val subtitle: String, val icon: ImageVector) {
+    GENERAL("general", "General", "Language and feedback", Icons.Rounded.Tune),
+    APPEARANCE("appearance", "Appearance", "Theme, colors and layout", Icons.Rounded.Palette),
+    LIBRARY("library", "Library", "Folders and artists", Icons.Rounded.LibraryMusic),
+    PLAYER("player", "Player", "Cover, lyrics view and seek bar", Icons.Rounded.Album),
+    PLAYBACK("playback", "Playback", "Output, silence and equalizer", Icons.Rounded.PlayCircle),
+    STREAMING("streaming", "Streaming", "Audio quality and lossless sources", Icons.Rounded.Cloud),
+    LYRICS("lyrics", "Lyrics", "Sources, translation and display", Icons.Rounded.Subtitles),
+    AI("ai", "AI translation", "Translate lyrics with your own key", Icons.Rounded.AutoAwesome),
+    BACKUP("backup", "Backup and reset", "Export, import or reset settings", Icons.Rounded.Backup),
+    ABOUT("about", "About", "Version and updates", Icons.Rounded.Info),
+}
+
+/** One setting, for the search on the main page. Tapping a hit opens its [category]. */
+private class Hit(val category: SettingsCategory, val icon: ImageVector, val title: String, val subtitle: String)
+
+private val searchIndex = listOf(
+    Hit(SettingsCategory.GENERAL, Icons.Rounded.Translate, "Language", "App language and lyrics translation"),
+    Hit(SettingsCategory.GENERAL, Icons.Rounded.Vibration, "Haptic feedback", "Vibrate lightly when switching tabs"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.DarkMode, "App theme", "Follow the system or force light or dark"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Contrast, "Pure black", "Use black backgrounds in the dark theme"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.ViewAgenda, "Compact bars", "A smaller navigation bar and mini player"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Wallpaper, "Wallpaper colors", "Take the accent color from your wallpaper"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.ColorLens, "Album colors in player", "Tint the player with colors from the cover"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Brush, "Color style", "How strongly the cover colors show in the player"),
+    Hit(SettingsCategory.LIBRARY, Icons.Rounded.FolderOff, "Excluded folders", "Hide songs from chosen folders"),
+    Hit(SettingsCategory.LIBRARY, Icons.Rounded.Face, "Artist photos", "Download photos from Deezer"),
+    Hit(SettingsCategory.LIBRARY, Icons.Rounded.CallSplit, "Artist separators", "How tags with several artists are split"),
+    Hit(SettingsCategory.LIBRARY, Icons.Rounded.DeleteSweep, "Clear artist photos", "Removes downloaded photos"),
+    Hit(SettingsCategory.PLAYER, Icons.Rounded.ViewCarousel, "Cover carousel", "Show the previous and next covers beside the current one"),
+    Hit(SettingsCategory.PLAYER, Icons.Rounded.Info, "File info", "Show sample rate, bitrate and codec under the seek bar"),
+    Hit(SettingsCategory.PLAYER, Icons.Rounded.Fullscreen, "Immersive lyrics", "Hide the controls while lyrics are open and idle"),
+    Hit(SettingsCategory.PLAYER, Icons.Rounded.Subtitles, "Lyrics preview", "Show the current line above the seek bar"),
+    Hit(SettingsCategory.PLAYER, Icons.Rounded.Visibility, "Keep screen on", "While lyrics are open"),
+    Hit(SettingsCategory.PLAYBACK, Icons.Rounded.Headphones, "Pause on unplug", "Pause when headphones are unplugged or Bluetooth disconnects"),
+    Hit(SettingsCategory.PLAYBACK, Icons.Rounded.FastForward, "Skip silence", "Skip quiet parts at the start, middle and end of songs"),
+    Hit(SettingsCategory.PLAYBACK, Icons.Rounded.GraphicEq, "Equalizer", "Shape the sound with a seven-band equalizer"),
+    Hit(SettingsCategory.STREAMING, Icons.Rounded.Wifi, "Wi-Fi quality", "Streaming quality on Wi-Fi"),
+    Hit(SettingsCategory.STREAMING, Icons.Rounded.SignalCellularAlt, "Mobile data quality", "Streaming quality on mobile data"),
+    Hit(SettingsCategory.STREAMING, Icons.Rounded.Dns, "Lossless sources", "Add an addon server to stream lossless"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.CloudDownload, "Fetch lyrics online", "Look up lyrics automatically when none are saved"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.FormatListNumbered, "Lyrics source priority", "Choose which lyrics source is tried first"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.Sync, "Prefer word-synced lyrics", "Try TTML sources first for per-word timing"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.VisibilityOff, "Avoid censored lyrics", "Prefer sources without masked words"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.Translate, "Show translation", "Translated to the app language automatically"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.SortByAlpha, "Show romanization", "Written in Latin letters for CJK, Cyrillic, Hangul and more"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.Translate, "Online romanization", "Readings for Japanese kanji"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.BlurOn, "Blur inactive lines", "Android 12 and newer"),
+    Hit(SettingsCategory.LYRICS, Icons.Rounded.DeleteSweep, "Clear lyrics cache", "Removes fetched lyrics. Files you chose are kept."),
+    Hit(SettingsCategory.AI, Icons.Rounded.AutoAwesome, "Translate with AI", "Off: lyrics are translated with Google Translate"),
+    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileUpload, "Export settings", "Save your settings to a file"),
+    Hit(SettingsCategory.BACKUP, Icons.Rounded.FileDownload, "Import settings", "Restore settings from a backup file"),
+    Hit(SettingsCategory.BACKUP, Icons.Rounded.RestartAlt, "Reset settings", "Back to the defaults. The app restarts."),
+    Hit(SettingsCategory.ABOUT, Icons.Rounded.SystemUpdate, "Check for updates", "Looks for a new version when the app opens"),
+    Hit(SettingsCategory.ABOUT, Icons.Rounded.Update, "Check for updates now", "Shows what changed since your version"),
+)
+
+private fun Hit.matches(q: String): Boolean =
+    title.contains(q, true) || tr(title).contains(q, true) || subtitle.contains(q, true) || tr(subtitle).contains(q, true)
+
+/** The main page: a search field over a list of categories, each a coloured glyph, a name and a line about it. */
 @Composable
 fun SettingsScreen(
+    bottomPadding: Dp,
+    onOpenCategory: (SettingsCategory) -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
+    var query by remember { mutableStateOf("") }
+    val q = query.trim()
+
+    CollapsingPage(tr("Settings"), onBack) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            ExpressiveSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = tr("Search settings"),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (q.isEmpty()) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val scheme = MaterialTheme.colorScheme
+                    // Three container colours in turn, so the glyphs follow the wallpaper or album colours.
+                    val tints = listOf(
+                        scheme.primaryContainer to scheme.onPrimaryContainer,
+                        scheme.secondaryContainer to scheme.onSecondaryContainer,
+                        scheme.tertiaryContainer to scheme.onTertiaryContainer,
+                    )
+                    SettingsCategory.entries.forEachIndexed { i, c ->
+                        val (bg, fg) = tints[i % tints.size]
+                        CategoryRow(c, bg, fg) { onOpenCategory(c) }
+                    }
+                }
+                Text(
+                    "Yuki Player ${BuildConfig.VERSION_NAME}",
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            } else {
+                val hits = searchIndex.filter { it.matches(q) }
+                if (hits.isEmpty()) {
+                    Text(
+                        tr("No settings found"),
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                } else {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        hits.forEach { h ->
+                            RowFrame(
+                                icon = h.icon,
+                                title = tr(h.title),
+                                subtitle = "${tr(h.category.title)} · ${tr(h.subtitle)}",
+                                onClick = { onOpenCategory(h.category) },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.padding(bottom = bottomPadding))
+        }
+    }
+}
+
+@Composable
+private fun CategoryRow(category: SettingsCategory, container: Color, onContainer: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.segment().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+            Icon(category.icon, null, Modifier.size(24.dp), tint = onContainer)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr(category.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                tr(category.subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One category as a page. The sub pages (separators, folders, lyrics order, equalizer, sources) open from here. */
+@Composable
+fun SettingsCategoryScreen(
+    category: SettingsCategory,
     bottomPadding: Dp,
     onOpenArtistSeparators: () -> Unit,
     onOpenExcludedFolders: () -> Unit,
     onOpenLyricsSourceOrder: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenStreamingSources: () -> Unit,
-    onBack: (() -> Unit)? = null,
+    onBack: () -> Unit,
 ) {
+    CollapsingPage(tr(category.title), onBack) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            when (category) {
+                SettingsCategory.GENERAL -> GeneralPage()
+                SettingsCategory.APPEARANCE -> AppearancePage()
+                SettingsCategory.LIBRARY -> LibraryPage(onOpenExcludedFolders, onOpenArtistSeparators)
+                SettingsCategory.PLAYER -> PlayerPage()
+                SettingsCategory.PLAYBACK -> PlaybackPage(onOpenEqualizer)
+                SettingsCategory.STREAMING -> StreamingPage(onOpenStreamingSources)
+                SettingsCategory.LYRICS -> LyricsPage(onOpenLyricsSourceOrder)
+                SettingsCategory.AI -> AiPage()
+                SettingsCategory.BACKUP -> BackupPage()
+                SettingsCategory.ABOUT -> AboutPage()
+            }
+            Spacer(Modifier.padding(bottom = bottomPadding))
+        }
+    }
+}
+
+@Composable
+private fun GeneralPage() {
+    val settings = LocalContext.current.yuki.settings
+    Section(tr("Language")) {
+        val language by settings.language.flow.collectAsStateWithLifecycle()
+        Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Text(
+                tr("App language and lyrics translation"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.padding(top = 8.dp))
+            ChoiceGroup(listOf("en" to "English", "id" to "Bahasa Indonesia"), language) { settings.language.set(it) }
+        }
+    }
+    Section(tr("Feedback")) {
+        SwitchRow(tr("Haptic feedback"), tr("Vibrate lightly when switching tabs"), settings.hapticFeedback, Icons.Rounded.Vibration)
+    }
+}
+
+@Composable
+private fun AppearancePage() {
+    val settings = LocalContext.current.yuki.settings
+    ThemePreview()
+    Section(tr("Theme")) {
+        val themeMode by settings.themeMode.flow.collectAsStateWithLifecycle()
+        Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            RowHeader(Icons.Rounded.DarkMode, tr("App theme"), tr("Follow the system or force light or dark"))
+            Spacer(Modifier.padding(top = 8.dp))
+            ChoiceGroup(
+                listOf("system" to tr("System"), "light" to tr("Light"), "dark" to tr("Dark")),
+                themeMode,
+            ) { settings.themeMode.set(it) }
+        }
+        SwitchRow(tr("Pure black"), tr("Use black backgrounds in the dark theme"), settings.amoledBlack, Icons.Rounded.Contrast)
+    }
+    Section(tr("Colors")) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor, Icons.Rounded.Wallpaper)
+        }
+        SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme, Icons.Rounded.ColorLens)
+        val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
+        Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            RowHeader(Icons.Rounded.Brush, tr("Color style"), tr("How strongly the cover colors show in the player"))
+            Spacer(Modifier.padding(top = 8.dp))
+            ChoiceGroup(
+                listOf("tonal_spot" to "Tonal Spot", "vibrant" to "Vibrant", "expressive" to "Expressive", "fruit_salad" to "Fruit Salad"),
+                paletteKey,
+                perRow = 2,
+            ) { settings.albumPalette.set(it) }
+        }
+    }
+    Section(tr("Layout")) {
+        SwitchRow(tr("Compact bars"), tr("A smaller navigation bar and mini player"), settings.compactBars, Icons.Rounded.ViewAgenda)
+    }
+}
+
+/** A small mock of the mini player in the colours the app has right now, so a change shows before leaving the page. */
+@Composable
+private fun ThemePreview() {
+    val s = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp)).background(s.surfaceContainerHigh).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(s.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MusicNote, null, Modifier.size(32.dp), tint = s.onPrimaryContainer)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Yuki Player", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = s.onSurface)
+            Text(tr("Preview"), style = MaterialTheme.typography.bodySmall, color = s.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(s.surfaceVariant)) {
+                Box(Modifier.fillMaxWidth(0.6f).fillMaxHeight().background(s.primary))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(48.dp).clip(CircleShape).background(s.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.PlayArrow, null, tint = s.onPrimary)
+        }
+    }
+}
+
+@Composable
+private fun LibraryPage(onOpenExcludedFolders: () -> Unit, onOpenArtistSeparators: () -> Unit) {
+    val context = LocalContext.current
+    val settings = context.yuki.settings
+    Section(tr("Folders")) {
+        ActionRow(tr("Excluded folders"), tr("Hide songs from chosen folders"), Icons.Rounded.FolderOff, onClick = onOpenExcludedFolders)
+    }
+    Section(tr("Artists")) {
+        SwitchRow(tr("Artist photos"), tr("Download photos from Deezer"), settings.artistPhotos, Icons.Rounded.Face)
+        ActionRow(tr("Artist separators"), tr("How tags with several artists are split"), Icons.Rounded.CallSplit, onClick = onOpenArtistSeparators)
+        ActionRow(tr("Clear artist photos"), tr("Removes downloaded photos"), icon = Icons.Rounded.DeleteSweep) {
+            ArtistImages.clear(context)
+            Toast.makeText(context, tr("Artist photos cleared"), Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun PlayerPage() {
+    val settings = LocalContext.current.yuki.settings
+    Section(tr("Cover")) {
+        SwitchRow(tr("Cover carousel"), tr("Show the previous and next covers beside the current one"), settings.coverCarousel, Icons.Rounded.ViewCarousel)
+        SwitchRow(tr("File info"), tr("Show sample rate, bitrate and codec under the seek bar"), settings.showFileInfo, Icons.Rounded.Info)
+    }
+    Section(tr("Lyrics view")) {
+        SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics, Icons.Rounded.Fullscreen)
+        val immersive by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
+        AnimatedVisibility(immersive) {
+            val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                RowHeader(Icons.Rounded.Timer, tr("Immersive delay"), null)
+                Spacer(Modifier.padding(top = 8.dp))
+                ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
+            }
+        }
+        SwitchRow(tr("Lyrics preview"), tr("Show the current line above the seek bar"), settings.lyricsPreview, Icons.Rounded.Subtitles)
+        SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics, Icons.Rounded.Visibility)
+    }
+}
+
+@Composable
+private fun PlaybackPage(onOpenEqualizer: () -> Unit) {
+    val settings = LocalContext.current.yuki.settings
+    Section(tr("Output")) {
+        SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug, Icons.Rounded.Headphones)
+        SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence, Icons.Rounded.FastForward)
+    }
+    Section(tr("Sound")) {
+        ActionRow(tr("Equalizer"), tr("Shape the sound with a seven-band equalizer"), Icons.Rounded.GraphicEq, onClick = onOpenEqualizer)
+    }
+}
+
+@Composable
+private fun StreamingPage(onOpenStreamingSources: () -> Unit) {
+    val app = LocalContext.current.yuki
+    val settings = app.settings
+    Section(tr("Quality")) {
+        QualityPicker(tr("Wi-Fi quality"), settings.qualityWifi, AudioQuality.LOSSLESS, Icons.Rounded.Wifi)
+        QualityPicker(tr("Mobile data quality"), settings.qualityCellular, AudioQuality.MEDIUM, Icons.Rounded.SignalCellularAlt)
+    }
+    Section(tr("Sources")) {
+        val addons by app.addons.flow.collectAsStateWithLifecycle()
+        ActionRow(
+            tr("Lossless sources"),
+            if (addons.isEmpty()) tr("Add an addon server to stream lossless") else "${addons.count { it.enabled }}/${addons.size} ${tr("active")}",
+            Icons.Rounded.Dns,
+            onClick = onOpenStreamingSources,
+        )
+    }
+}
+
+@Composable
+private fun LyricsPage(onOpenLyricsSourceOrder: () -> Unit) {
     val context = LocalContext.current
     val app = context.yuki
     val settings = app.settings
+    Section(tr("Fetching")) {
+        SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline, Icons.Rounded.CloudDownload)
+        ActionRow(tr("Lyrics source priority"), tr("Choose which lyrics source is tried first"), Icons.Rounded.FormatListNumbered, onClick = onOpenLyricsSourceOrder)
+        SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml, Icons.Rounded.Sync)
+        SwitchRow(
+            tr("Avoid censored lyrics"),
+            tr("Prefer sources without masked words like ****. Clear the lyrics cache to refetch."),
+            settings.avoidCensored,
+            Icons.Rounded.VisibilityOff,
+        )
+    }
+    Section(tr("Display")) {
+        SwitchRow(tr("Show translation"), tr("Translated to the app language automatically"), settings.showTranslation, Icons.Rounded.Translate)
+        SwitchRow(tr("Show romanization"), tr("Written in Latin letters for CJK, Cyrillic, Hangul and more"), settings.showRomanization, Icons.Rounded.SortByAlpha)
+        SwitchRow(tr("Online romanization"), tr("Readings for Japanese kanji (uses Google Translate)"), settings.onlineRomanization, Icons.Rounded.Language)
+        SwitchRow(tr("Blur inactive lines"), tr("Android 12 and newer"), settings.blurLyrics, Icons.Rounded.BlurOn)
+    }
+    Section(tr("Storage")) {
+        ActionRow(tr("Clear lyrics cache"), tr("Removes fetched lyrics. Files you chose are kept."), icon = Icons.Rounded.DeleteSweep) {
+            app.lyrics.clearAllCache {
+                Toast.makeText(context, tr("Lyrics cache cleared"), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiPage() {
+    val settings = LocalContext.current.yuki.settings
+    Section(tr("AI translation")) {
+        val useAi by settings.useAiTranslation.flow.collectAsStateWithLifecycle()
+        SwitchRow(tr("Translate with AI"), tr("Off: lyrics are translated with Google Translate"), settings.useAiTranslation, Icons.Rounded.AutoAwesome)
+        if (useAi) {
+            val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
+            val model by settings.aiModel.flow.collectAsStateWithLifecycle()
+            val key by settings.aiApiKey.flow.collectAsStateWithLifecycle()
+            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                ChoiceGroup(listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible"), if (provider == "openai") "openai" else "gemini") { code ->
+                    // A model name of one provider means nothing to the other.
+                    if (provider != code) settings.aiModel.set("")
+                    settings.aiProvider.set(code)
+                }
+                Spacer(Modifier.padding(top = 8.dp))
+                PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
+                if (key.isBlank()) {
+                    Text(
+                        tr("Without an API key Google Translate is still used."),
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (provider != "openai") {
+                    Spacer(Modifier.padding(top = 8.dp))
+                    Text(tr("Gemini model"), fontWeight = FontWeight.SemiBold)
+                    ChoiceGroup(
+                        listOf(
+                            "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
+                            "gemini-3.8-flash" to "3.8 Flash",
+                            "gemini-4-hydrogen" to "4 Hydrogen",
+                            "gemini-4-neon" to "4 Neon",
+                            "gemini-4-carbon" to "4 Carbon",
+                        ),
+                        model.ifBlank { "gemini-3.5-flash-lite" },
+                        perRow = 2,
+                    ) { settings.aiModel.set(it) }
+                }
+                Spacer(Modifier.padding(top = 8.dp))
+                PrefTextField(tr("Model (optional)"), settings.aiModel)
+                if (provider == "openai") {
+                    Spacer(Modifier.padding(top = 8.dp))
+                    PrefTextField("Base URL", settings.aiBaseUrl)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupPage() {
+    val context = LocalContext.current
+    val settings = context.yuki.settings
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -125,198 +599,46 @@ fun SettingsScreen(
         }
     }
 
-    CollapsingPage(tr("Settings"), onBack) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Section(tr("Language")) {
-            val language by settings.language.flow.collectAsStateWithLifecycle()
-            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(
-                    tr("App language and lyrics translation"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                ChoiceGroup(listOf("en" to "English", "id" to "Bahasa Indonesia"), language) { settings.language.set(it) }
-            }
+    Section(tr("Backup"), footer = tr("The AI key is never included in a backup.")) {
+        ActionRow(tr("Export settings"), tr("Save your settings to a file. The AI key is not included."), icon = Icons.Rounded.FileUpload) {
+            exportLauncher.launch("yuki_player_settings.json")
         }
-
-        Section(tr("Appearance")) {
-            val themeMode by settings.themeMode.flow.collectAsStateWithLifecycle()
-            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(tr("App theme"), fontWeight = FontWeight.SemiBold)
-                Text(
-                    tr("Follow the system or force light or dark"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                ChoiceGroup(
-                    listOf("system" to tr("System"), "light" to tr("Light"), "dark" to tr("Dark")),
-                    themeMode,
-                ) { settings.themeMode.set(it) }
-            }
-            SwitchRow(tr("Pure black"), tr("Use black backgrounds in the dark theme"), settings.amoledBlack)
-            SwitchRow(tr("Compact bars"), tr("A smaller navigation bar and mini player"), settings.compactBars)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchRow(tr("Wallpaper colors"), tr("Take the accent color from your wallpaper"), settings.dynamicColor)
-            }
-            SwitchRow(tr("Album colors in player"), tr("Tint the player with colors from the cover"), settings.albumTheme)
-            val paletteKey by settings.albumPalette.flow.collectAsStateWithLifecycle()
-            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(tr("Color style"), fontWeight = FontWeight.SemiBold)
-                Text(
-                    tr("How strongly the cover colors show in the player"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                ChoiceGroup(
-                    listOf("tonal_spot" to "Tonal Spot", "vibrant" to "Vibrant", "expressive" to "Expressive", "fruit_salad" to "Fruit Salad"),
-                    paletteKey,
-                    perRow = 2,
-                ) { settings.albumPalette.set(it) }
-            }
+        ActionRow(tr("Import settings"), tr("Restore settings from a backup file. The app restarts."), icon = Icons.Rounded.FileDownload) {
+            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
-
-        Section(tr("Library")) {
-            ActionRow(tr("Excluded folders"), tr("Hide songs from chosen folders"), onOpenExcludedFolders)
+    }
+    Section(tr("Reset")) {
+        ActionRow(tr("Reset settings"), tr("Back to the defaults. The app restarts."), icon = Icons.Rounded.RestartAlt, destructive = true) {
+            confirmReset = true
         }
+    }
+}
 
-        Section(tr("Player")) {
-            SwitchRow(tr("Cover carousel"), tr("Show the previous and next covers beside the current one"), settings.coverCarousel)
-            SwitchRow(tr("Immersive lyrics"), tr("Hide the controls while lyrics are open and idle"), settings.immersiveLyrics)
-            val immersive by settings.immersiveLyrics.flow.collectAsStateWithLifecycle()
-            AnimatedVisibility(immersive) {
-                val timeout by settings.immersiveTimeout.flow.collectAsStateWithLifecycle()
-                Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text(tr("Immersive delay"), fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.padding(top = 8.dp))
-                    ChoiceGroup(listOf(3, 5, 8, 12).map { it to "${it}s" }, timeout) { settings.immersiveTimeout.set(it) }
-                }
-            }
-            SwitchRow(tr("Lyrics preview"), tr("Show the current line above the seek bar"), settings.lyricsPreview)
-            SwitchRow(tr("Keep screen on"), tr("While lyrics are open"), settings.keepScreenOnLyrics)
-            SwitchRow(tr("File info"), tr("Show sample rate, bitrate and codec under the seek bar"), settings.showFileInfo)
+@Composable
+private fun AboutPage() {
+    val app = LocalContext.current.yuki
+    val s = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp)).background(s.surfaceContainerHigh).padding(20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(s.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MusicNote, null, Modifier.size(32.dp), tint = s.onPrimaryContainer)
         }
-
-        Section(tr("Playback")) {
-            SwitchRow(tr("Pause on unplug"), tr("Pause when headphones are unplugged or Bluetooth disconnects"), settings.pauseOnUnplug)
-            SwitchRow(tr("Skip silence"), tr("Skip quiet parts at the start, middle and end of songs"), settings.skipSilence)
-            ActionRow(tr("Equalizer"), tr("Shape the sound with a seven-band equalizer"), onOpenEqualizer)
-        }
-
-        Section(tr("Streaming")) {
-            QualityPicker(tr("Wi-Fi quality"), settings.qualityWifi, AudioQuality.LOSSLESS)
-            QualityPicker(tr("Mobile data quality"), settings.qualityCellular, AudioQuality.MEDIUM)
-            val addons by app.addons.flow.collectAsStateWithLifecycle()
-            ActionRow(
-                tr("Lossless sources"),
-                if (addons.isEmpty()) tr("Add an addon server to stream lossless") else "${addons.count { it.enabled }}/${addons.size} ${tr("active")}",
-                onOpenStreamingSources,
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("Yuki Player", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "${tr("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = s.onSurfaceVariant,
             )
         }
-
-        Section(tr("Behavior")) {
-            SwitchRow(tr("Haptic feedback"), tr("Vibrate lightly when switching tabs"), settings.hapticFeedback)
-        }
-
-        Section(tr("Lyrics")) {
-            SwitchRow(tr("Fetch lyrics online"), tr("Look up lyrics automatically when none are saved"), settings.fetchOnline)
-            ActionRow(tr("Lyrics source priority"), tr("Choose which lyrics source is tried first"), onOpenLyricsSourceOrder)
-            SwitchRow(tr("Prefer word-synced lyrics"), tr("Try TTML sources first for per-word timing"), settings.preferTtml)
-            SwitchRow(tr("Avoid censored lyrics"), tr("Prefer sources without masked words like ****. Clear the lyrics cache to refetch."), settings.avoidCensored)
-            SwitchRow(tr("Show translation"), tr("Translated to the app language automatically"), settings.showTranslation)
-            SwitchRow(tr("Show romanization"), tr("Written in Latin letters for CJK, Cyrillic, Hangul and more"), settings.showRomanization)
-            SwitchRow(tr("Online romanization"), tr("Readings for Japanese kanji (uses Google Translate)"), settings.onlineRomanization)
-            SwitchRow(tr("Blur inactive lines"), tr("Android 12 and newer"), settings.blurLyrics)
-            ActionRow(tr("Clear lyrics cache"), tr("Removes fetched lyrics. Files you chose are kept.")) {
-                app.lyrics.clearAllCache {
-                    Toast.makeText(context, tr("Lyrics cache cleared"), Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-
-        Section(tr("AI translation")) {
-            val useAi by settings.useAiTranslation.flow.collectAsStateWithLifecycle()
-            SwitchRow(tr("Translate with AI"), tr("Off: lyrics are translated with Google Translate"), settings.useAiTranslation)
-            if (useAi) {
-                val provider by settings.aiProvider.flow.collectAsStateWithLifecycle()
-                val model by settings.aiModel.flow.collectAsStateWithLifecycle()
-                val key by settings.aiApiKey.flow.collectAsStateWithLifecycle()
-                Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    ChoiceGroup(listOf("gemini" to "Gemini", "openai" to "OpenAI-compatible"), if (provider == "openai") "openai" else "gemini") { code ->
-                        // A model name of one provider means nothing to the other.
-                        if (provider != code) settings.aiModel.set("")
-                        settings.aiProvider.set(code)
-                    }
-                    Spacer(Modifier.padding(top = 8.dp))
-                    PrefTextField(tr("API key"), settings.aiApiKey, secret = true)
-                    if (key.isBlank()) {
-                        Text(
-                            tr("Without an API key Google Translate is still used."),
-                            modifier = Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (provider != "openai") {
-                        Spacer(Modifier.padding(top = 8.dp))
-                        Text(tr("Gemini model"), fontWeight = FontWeight.SemiBold)
-                        ChoiceGroup(
-                            listOf(
-                                "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
-                                "gemini-3.8-flash" to "3.8 Flash",
-                                "gemini-4-hydrogen" to "4 Hydrogen",
-                                "gemini-4-neon" to "4 Neon",
-                                "gemini-4-carbon" to "4 Carbon",
-                            ),
-                            model.ifBlank { "gemini-3.5-flash-lite" },
-                            perRow = 2,
-                        ) { settings.aiModel.set(it) }
-                    }
-                    Spacer(Modifier.padding(top = 8.dp))
-                    PrefTextField(tr("Model (optional)"), settings.aiModel)
-                    if (provider == "openai") {
-                        Spacer(Modifier.padding(top = 8.dp))
-                        PrefTextField("Base URL", settings.aiBaseUrl)
-                    }
-                }
-            }
-        }
-
-        Section(tr("Artists")) {
-            SwitchRow(tr("Artist photos"), tr("Download photos from Deezer"), settings.artistPhotos)
-            ActionRow(tr("Artist separators"), tr("How tags with several artists are split"), onOpenArtistSeparators)
-            ActionRow(tr("Clear artist photos"), tr("Removes downloaded photos")) {
-                ArtistImages.clear(context)
-                Toast.makeText(context, tr("Artist photos cleared"), Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        Section(tr("Backup and reset")) {
-            ActionRow(tr("Export settings"), tr("Save your settings to a file. The AI key is not included.")) {
-                exportLauncher.launch("yuki_player_settings.json")
-            }
-            ActionRow(tr("Import settings"), tr("Restore settings from a backup file. The app restarts.")) {
-                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            }
-            ActionRow(tr("Reset settings"), tr("Back to the defaults. The app restarts.")) { confirmReset = true }
-        }
-
-        Section(tr("About")) {
-            Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Yuki Player", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "${tr("Version")} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SwitchRow(tr("Check for updates"), tr("Looks for a new version when the app opens"), settings.autoUpdateCheck)
-            ActionRow(tr("Check for updates now"), tr("Shows what changed since your version")) { app.updater.check(manual = true) }
-        }
-        Spacer(Modifier.padding(bottom = bottomPadding))
     }
+    Section(tr("Updates")) {
+        SwitchRow(tr("Check for updates"), tr("Looks for a new version when the app opens"), app.settings.autoUpdateCheck, Icons.Rounded.SystemUpdate)
+        ActionRow(tr("Check for updates now"), tr("Shows what changed since your version"), icon = Icons.Rounded.Update) { app.updater.check(manual = true) }
     }
 }
 
@@ -329,7 +651,7 @@ private fun restartApp(context: Context) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Text(
         title,
         modifier = Modifier.padding(start = 28.dp, top = 16.dp, bottom = 8.dp),
@@ -342,31 +664,98 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
         verticalArrangement = Arrangement.spacedBy(2.dp),
         content = content,
     )
+    if (footer != null) {
+        Text(
+            footer,
+            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The round glyph at the start of a row. */
+@Composable
+private fun RowIcon(icon: ImageVector, destructive: Boolean = false) {
+    val s = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(if (destructive) s.errorContainer else s.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = if (destructive) s.onErrorContainer else s.onSecondaryContainer)
+    }
+}
+
+/** Glyph, title and a line of text, for a row that carries a control of its own underneath. */
+@Composable
+private fun RowHeader(icon: ImageVector, title: String, subtitle: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RowIcon(icon)
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** A tappable row: glyph, title, subtitle, and an optional [trailing] control. */
+@Composable
+private fun RowFrame(
+    icon: ImageVector?,
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    destructive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier.segment()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            RowIcon(icon, destructive)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontWeight = FontWeight.SemiBold,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(12.dp))
+            trailing()
+        }
+    }
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, pref: BoolPref) {
+private fun SwitchRow(title: String, subtitle: String, pref: BoolPref, icon: ImageVector? = null) {
     val checked by pref.flow.collectAsStateWithLifecycle()
-    Row(
-        Modifier.segment().clickable { pref.set(!checked) }.padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
+    RowFrame(icon, title, subtitle, onClick = { pref.set(!checked) }) {
         ExpressiveSwitch(checked) { pref.set(it) }
     }
 }
 
+@Composable
+private fun ActionRow(title: String, subtitle: String, icon: ImageVector? = null, destructive: Boolean = false, onClick: () -> Unit) {
+    RowFrame(icon, title, subtitle, onClick = onClick, destructive = destructive)
+}
+
 /** Low, Medium or Lossless for one kind of connection, with what the chosen one costs in data. */
 @Composable
-private fun QualityPicker(title: String, pref: StringPref, default: AudioQuality) {
+private fun QualityPicker(title: String, pref: StringPref, default: AudioQuality, icon: ImageVector) {
     val key by pref.flow.collectAsStateWithLifecycle()
     val current = AudioQuality.fromKey(key, default)
     Column(Modifier.segment().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(title, fontWeight = FontWeight.SemiBold)
+        RowHeader(icon, title, null)
         Spacer(Modifier.padding(top = 8.dp))
         ChoiceGroup(AudioQuality.entries.map { it to tr(it.label) }, current) { pref.set(it.key) }
         Text(
@@ -375,14 +764,6 @@ private fun QualityPicker(title: String, pref: StringPref, default: AudioQuality
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Column(Modifier.segment().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(title, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
