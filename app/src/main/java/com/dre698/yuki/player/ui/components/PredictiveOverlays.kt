@@ -53,6 +53,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -210,6 +212,16 @@ fun PredictiveDialog(
         }
     }
 
+    // A real window, so the dialog is never laid out inside the caller (e.g. an unbounded scrolling page, where weight(1f) collapses to 0).
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
             Modifier
@@ -236,6 +248,7 @@ fun PredictiveDialog(
         ) {
             Column(Modifier.padding(24.dp), content = content)
         }
+    }
     }
 }
 
