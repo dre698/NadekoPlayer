@@ -107,6 +107,7 @@ import com.dre698.nadeko.player.ui.components.FloatingNavBar
 import com.dre698.nadeko.player.ui.components.NavDestination
 import com.dre698.nadeko.player.ui.screens.AddToPlaylistDialog
 import com.dre698.nadeko.player.ui.screens.AlbumsTab
+import com.dre698.nadeko.player.ui.screens.ArtistDetailScreen
 import com.dre698.nadeko.player.ui.screens.ArtistsTab
 import com.dre698.nadeko.player.ui.screens.DetailScreen
 import com.dre698.nadeko.player.ui.screens.FullPlayer
@@ -400,10 +401,14 @@ private fun MainContent() {
                 }
                 d is Detail.OfArtist -> {
                     val a = artists.firstOrNull { it.name.equals(d.name, ignoreCase = true) }
-                    DetailScreen(
-                        d.name, "${a?.songs?.size ?: 0} ${tr("songs")}", a?.songs.orEmpty(), current?.id, playing, actions, bottomPadding,
+                    ArtistDetailScreen(
+                        name = d.name,
+                        songs = a?.songs.orEmpty(),
+                        currentId = current?.id,
+                        isPlaying = playing,
+                        actions = actions,
+                        bottomPadding = bottomPadding,
                         onBack = { detail = null },
-                        hero = { ArtistAvatar(d.name, 72.dp) },
                     )
                 }
                 d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }

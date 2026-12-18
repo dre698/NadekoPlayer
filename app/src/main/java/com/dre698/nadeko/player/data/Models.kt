@@ -20,6 +20,8 @@ data class Song(
     val videoId: String? = null,
     /** When the file was added to the device (epoch seconds); 0 for YouTube Music songs. */
     val addedAt: Long = 0L,
+    /** Release year from the file tags; 0 when unknown. */
+    val year: Int = 0,
 )
 
 data class Album(val id: Long, val name: String, val artist: String, val songs: List<Song>)

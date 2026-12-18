@@ -174,6 +174,8 @@ fun SongRow(
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null,
     shape: Shape = RoundedCornerShape(24.dp),
+    /** Off where the cover is already shown by a header, like the songs of an album. */
+    showArt: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -189,8 +191,12 @@ fun SongRow(
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
-        Spacer(Modifier.width(14.dp))
+        if (showArt) {
+            SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
+            Spacer(Modifier.width(14.dp))
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Text(

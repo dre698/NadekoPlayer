@@ -68,6 +68,7 @@ class MediaRepository(
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.YEAR,
         )
         // Downloaded songs are always listed: the scanner can fail to read the length of a fragmented m4a.
         val downloaded = downloads.ids()
@@ -83,6 +84,7 @@ class MediaRepository(
             val iData = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val iTrack = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val iAdded = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
             while (c.moveToNext()) {
                 val id = c.getLong(iId)
                 val title = c.getString(iTitle).orUnknown("Unknown title")
@@ -99,6 +101,7 @@ class MediaRepository(
                     trackNo = c.getInt(iTrack) % 1000,
                     artists = artistsOf(artist, title),
                     addedAt = c.getLong(iAdded),
+                    year = c.getInt(iYear),
                 )
                 // Downloaded files carry no tags or cover: use what YouTube Music said about them.
                 downloads.meta(id)?.let { m ->

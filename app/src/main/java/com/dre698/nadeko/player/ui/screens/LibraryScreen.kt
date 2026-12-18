@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 
 package com.dre698.nadeko.player.ui.screens
 
@@ -19,7 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +38,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.dre698.nadeko.player.ui.components.TabAnimation
 import androidx.compose.ui.unit.dp
 import com.dre698.nadeko.player.i18n.tr
 import kotlinx.coroutines.delay
@@ -74,17 +80,28 @@ fun LibraryScreen(
                 Icon(Icons.Rounded.Settings, tr("Settings"))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Same tab strip as PixelPlayer: filled pills, the open one in the primary colour and a small bounce on change.
+        PrimaryScrollableTabRow(
+            selectedTabIndex = pager.currentPage,
+            containerColor = Color.Transparent,
+            edgePadding = 12.dp,
+            indicator = {},
+            divider = {},
         ) {
             libraryTabs.forEachIndexed { index, name ->
-                FilterChip(
-                    selected = pager.currentPage == index,
+                TabAnimation(
+                    index = index,
+                    title = name,
+                    selectedIndex = pager.currentPage,
+                    unselectedColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                    label = { Text(tr(name).uppercase(), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
-                    shape = RoundedCornerShape(50),
-                )
+                ) {
+                    Text(
+                        text = tr(name).uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (pager.currentPage == index) FontWeight.Bold else FontWeight.Medium,
+                    )
+                }
             }
         }
         Box(
