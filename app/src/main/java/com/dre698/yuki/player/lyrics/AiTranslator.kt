@@ -56,7 +56,9 @@ internal object AiTranslator {
 - NEVER merge, split, drop or reorder lines. Keep an empty line empty.
 - NEVER add explanations, labels, numbering, markdown or code fences.
 - Translate the meaning naturally and keep the tone of the song.
-- If the lyrics are ALREADY mostly in $target, output ONLY: $SAME
+- Lyrics often mix languages: words or phrases inside a line (e.g. English words in a Japanese line), or whole lines in a second language. Translate EVERY language in the lines into $target, not only the dominant one. Never leave a foreign word or line untranslated; only names, brand names and meaningless sounds (la la la, oh, yeah) may stay as they are.
+- A line that is already in $target stays as it is.
+- Output $SAME ONLY if every single line is already in $target (names and sounds aside). If any line is in another language, translate the lyrics.
 </rules>
 
 <lyrics>

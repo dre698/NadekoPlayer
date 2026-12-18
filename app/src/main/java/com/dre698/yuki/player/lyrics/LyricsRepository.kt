@@ -218,7 +218,7 @@ class LyricsRepository(private val context: Context, private val settings: AppSe
     internal fun engineLabel(ai: AiConfig? = aiConfig()): String = if (ai != null) "AI · ${ai.model}" else GOOGLE
 
     /** Cache tag per engine and model, so a saved translation is never credited to another one. */
-    private fun cacheTag(ai: AiConfig?) = if (ai != null) "ai_" + ai.model.replace(Regex("[^A-Za-z0-9._-]"), "_") else "g"
+    private fun cacheTag(ai: AiConfig?) = if (ai != null) "ai2_" + ai.model.replace(Regex("[^A-Za-z0-9._-]"), "_") else "g"
 
     private fun transFile(song: Song, lang: String, tag: String) = File(transDir, "${song.id}_${lang}_$tag.json")
 
