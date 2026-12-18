@@ -205,7 +205,7 @@ private fun SyncedLyrics(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = h * 0.3f, bottom = h * 0.6f, start = 8.dp, end = 8.dp),
+            contentPadding = PaddingValues(top = h * 0.3f, bottom = h * 0.6f),
         ) {
             itemsIndexed(lyrics.lines) { i, line ->
                 val role = when {
@@ -297,7 +297,6 @@ private fun LyricLineItem(
         Modifier
             .fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp)
             .graphicsLayer {
                 this.alpha = alpha
                 scaleX = scale
@@ -314,6 +313,8 @@ private fun LyricLineItem(
                 }
             }
             .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded) else Modifier)
+            // After the layer and the blur, so the layer is wider than the text and the blur is not cut at its edges.
+            .padding(vertical = 10.dp, horizontal = 12.dp)
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize(tween(260))) {
             Text(
@@ -463,7 +464,7 @@ private fun InterludeDots(startMs: Long, endMs: Long, active: Boolean, frame: Mu
     ) {
         Canvas(
             Modifier
-                .padding(vertical = 14.dp, horizontal = 4.dp)
+                .padding(vertical = 14.dp, horizontal = 12.dp)
                 .size(72.dp, 20.dp)
                 .graphicsLayer { this.alpha = alpha }
         ) {
