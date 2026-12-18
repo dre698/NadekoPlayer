@@ -385,6 +385,7 @@ object I18n {
         "Late night" to "Larut malam",
         "Drag the bands to shape the sound" to "Geser band untuk membentuk suara",
         "Streaming" to "Streaming",
+        "Stream" to "Stream",
         "Wi-Fi quality" to "Kualitas Wi-Fi",
         "Mobile data quality" to "Kualitas data seluler",
         "Low" to "Rendah",

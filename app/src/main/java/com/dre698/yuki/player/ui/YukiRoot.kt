@@ -167,7 +167,7 @@ private val Detail?.parent: Detail?
 
 private val destinations = listOf(
     NavDestination("Home", Icons.Rounded.Home),
-    NavDestination("Streaming", Icons.Rounded.PlayCircle),
+    NavDestination("Stream", Icons.Rounded.PlayCircle),
     NavDestination("Library", Icons.Rounded.LibraryMusic),
 )
 
