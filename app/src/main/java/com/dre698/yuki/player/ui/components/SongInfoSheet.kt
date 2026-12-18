@@ -35,6 +35,16 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import com.dre698.yuki.player.ui.theme.GoogleSansRounded
+import com.dre698.yuki.player.ui.theme.roundedTypography
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -224,6 +234,11 @@ fun SongInfoSheet(
     onAddToPlaylist: (Song) -> Unit = {},
     /** Called after the file was deleted from the device. */
     onDeleted: (Song) -> Unit = {},
+    /** YouTube Music songs only. */
+    onGoToArtist: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    /** Set when the sheet was opened from a playlist. */
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.yuki
@@ -350,6 +365,12 @@ fun SongInfoSheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        MaterialExpressiveTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            motionScheme = MaterialTheme.motionScheme,
+            shapes = MaterialTheme.shapes,
+            typography = roundedTypography(MaterialTheme.typography),
+        ) {
         PredictiveBottomSheet(onDismiss = onDismiss) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth()) {
@@ -359,19 +380,11 @@ fun SongInfoSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SongArt(song, Modifier.size(80.dp), RoundedCornerShape(26.dp), px = 256)
-                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-                            Text(
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            FitText(
                                 song.title,
-                                fontSize = when {
-                                    song.title.length <= 10 -> 40.sp
-                                    song.title.length <= 18 -> 30.sp
-                                    else -> 22.sp
-                                },
-                                lineHeight = 1.15f.em,
-                                fontWeight = FontWeight.Light,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(end = 4.dp),
+                                modifier = Modifier.fillMaxSize().padding(end = 4.dp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = GoogleSansRounded, fontWeight = FontWeight.Light),
                             )
                         }
                         if (onEditTags != null && local && song.path != null) {
@@ -436,6 +449,24 @@ fun SongInfoSheet(
                                         onPlaylist = { onDismiss(); onAddToPlaylist(song) },
                                         onDelete = { if (Build.VERSION.SDK_INT >= 30) deleteSong() else confirmDelete = true },
                                     )
+                                    if (onGoToArtist != null || onDownload != null) {
+                                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            if (onGoToArtist != null) PillButton(
+                                                Modifier.weight(1f), scheme.secondaryContainer, scheme.onSecondaryContainer,
+                                                Icons.Rounded.Person, tr("Go to artist"), remember { MutableInteractionSource() }, onGoToArtist,
+                                            )
+                                            if (onDownload != null) PillButton(
+                                                Modifier.weight(1f), scheme.secondaryContainer, scheme.onSecondaryContainer,
+                                                Icons.Rounded.Download, tr("Download"), remember { MutableInteractionSource() }, onDownload,
+                                            )
+                                        }
+                                    }
+                                    if (onRemoveFromPlaylist != null) {
+                                        PillButton(
+                                            Modifier.fillMaxWidth(), scheme.errorContainer, scheme.onErrorContainer,
+                                            Icons.Rounded.RemoveCircleOutline, tr("Remove from playlist"), remember { MutableInteractionSource() }, onRemoveFromPlaylist,
+                                        )
+                                    }
                                     if (local) {
                                         FilledTonalButton(
                                             onClick = { showTonePicker = true },
@@ -494,7 +525,7 @@ fun SongInfoSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Menu, tr("Options"), Modifier.padding(horizontal = 4.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr("OPTIONS"), fontWeight = FontWeight.Bold)
+                            Text(tr("OPTIONS"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Bold)
                         }
                     }
                     TabAnimation(
@@ -507,11 +538,12 @@ fun SongInfoSheet(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Info, tr("Info"), Modifier.padding(horizontal = 4.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(tr("INFO"), fontWeight = FontWeight.Bold)
+                            Text(tr("INFO"), fontFamily = GoogleSansRounded, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -697,5 +729,37 @@ private fun LibraryActionsRow(showDelete: Boolean, onPlaylist: () -> Unit, onDel
                 Icons.Rounded.DeleteForever, tr("Delete"), deleteSource, onDelete,
             )
         }
+    }
+}
+
+/** Text at the largest size that still fits the box, up to three lines. */
+@Composable
+private fun FitText(text: String, modifier: Modifier, style: TextStyle) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val maxW = constraints.maxWidth
+        val maxH = constraints.maxHeight
+        val size = remember(text, style, maxW, maxH) {
+            var lo = 14f
+            var hi = 64f
+            repeat(12) {
+                val mid = (lo + hi) / 2f
+                val layout = measurer.measure(
+                    text = text,
+                    style = style.copy(fontSize = mid.sp, lineHeight = (mid * 1.1f).sp),
+                    overflow = TextOverflow.Clip,
+                    maxLines = 3,
+                    constraints = Constraints(maxWidth = maxW, maxHeight = maxH),
+                )
+                if (layout.hasVisualOverflow || layout.size.height > maxH) hi = mid else lo = mid
+            }
+            lo
+        }
+        Text(
+            text,
+            style = style.copy(fontSize = size.sp, lineHeight = (size * 1.1f).sp),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -199,6 +199,9 @@ private val destinations = listOf(
 private val audioPermission: String
     get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
+/** The song whose sheet is open, and what removes it from the playlist it was opened from, if any. */
+private class InfoTarget(val song: Song, val onRemove: (() -> Unit)?)
+
 @Composable
 fun YukiRoot() {
     Surface(
@@ -349,7 +352,7 @@ private fun MainContent() {
     )
     var addTarget by remember { mutableStateOf<Song?>(null) }
     var tagTarget by remember { mutableStateOf<Song?>(null) }
-    var infoTarget by remember { mutableStateOf<Song?>(null) }
+    var infoTarget by remember { mutableStateOf<InfoTarget?>(null) }
 
     val albums = remember(songs) {
         songs.groupBy { it.albumId }
@@ -410,7 +413,7 @@ private fun MainContent() {
             onEnqueue = { app.controller.enqueue(it) },
             onAddToPlaylist = { addTarget = it },
             onEditTags = { tagTarget = it },
-            onSongInfo = { infoTarget = it },
+            onSongInfo = { song, remove -> infoTarget = InfoTarget(song, remove) },
             onDownload = { app.downloads.enqueue(it) },
             onOpenYtArtist = { name ->
                 scope.launch {
@@ -710,7 +713,8 @@ private fun MainContent() {
         }
     }
 
-    infoTarget?.let { song ->
+    infoTarget?.let { target ->
+        val song = target.song
         SongInfoSheet(
             song = song,
             onDismiss = { infoTarget = null },
@@ -723,6 +727,13 @@ private fun MainContent() {
                 infoTarget = null
                 scope.launch { app.repo.refresh() }
             },
+            onGoToArtist = if (song.videoId != null) {
+                { infoTarget = null; actions.onOpenYtArtist(song.artists.firstOrNull() ?: song.artist) }
+            } else null,
+            onDownload = if (song.videoId != null) {
+                { infoTarget = null; actions.onDownload(song) }
+            } else null,
+            onRemoveFromPlaylist = target.onRemove?.let { remove -> { infoTarget = null; remove() } },
         )
     }
 

@@ -111,8 +111,8 @@ class LibraryActions(
     val onOpenYtArtist: (String) -> Unit = {},
     /** Opens the tag editor; only offered for songs stored on the phone. */
     val onEditTags: (Song) -> Unit = {},
-    /** Opens the info sheet of a song. */
-    val onSongInfo: (Song) -> Unit = {},
+    /** Opens the sheet of a song (its actions and details); [onRemove] adds "remove from playlist" to it. */
+    val onSongInfo: (Song, (() -> Unit)?) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -190,8 +190,6 @@ fun SongRow(
     /** Off where the cover is already shown by a header, like the songs of an album. */
     showArt: Boolean = true,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val tint = if (isCurrent) scheme.onSecondaryContainer else scheme.onSurface
     Row(
@@ -221,28 +219,8 @@ fun SongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Box {
-            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, tr("More")) }
-            ExpressiveMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                ExpressiveMenuItem(text = { Text(tr("Play next")) }, onClick = { menu = false; actions.onPlayNext(song) })
-                ExpressiveMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
-                ExpressiveMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
-                if (song.videoId != null) {
-                    ExpressiveMenuItem(
-                        text = { Text(tr("Go to artist")) },
-                        onClick = { menu = false; actions.onOpenYtArtist(song.artists.firstOrNull() ?: song.artist) },
-                    )
-                    ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
-                }
-                ExpressiveMenuItem(text = { Text(tr("Share")) }, onClick = { menu = false; shareSong(context, song) })
-                ExpressiveMenuItem(text = { Text(tr("Song info")) }, onClick = { menu = false; actions.onSongInfo(song) })
-                if (song.videoId == null && song.path != null) {
-                    ExpressiveMenuItem(text = { Text(tr("Edit tags")) }, onClick = { menu = false; actions.onEditTags(song) })
-                }
-                if (onRemove != null) {
-                    ExpressiveMenuItem(text = { Text(tr("Remove from playlist")) }, onClick = { menu = false; onRemove() })
-                }
-            }
+        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { actions.onSongInfo(song, onRemove) }) {
+            Icon(Icons.Rounded.MoreVert, tr("More"))
         }
     }
 }
