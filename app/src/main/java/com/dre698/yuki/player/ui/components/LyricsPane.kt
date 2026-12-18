@@ -394,8 +394,9 @@ private fun LyricLineItem(
                 Text(
                     text = lineRoman,
                     color = color.copy(alpha = color.alpha * 0.85f),
-                    fontSize = 20.sp * textScale,
+                    fontSize = 21.sp * textScale,
                     lineHeight = 26.sp * textScale,
+                    fontWeight = FontWeight.Normal,
                     textAlign = effectiveAlign,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
@@ -408,9 +409,10 @@ private fun LyricLineItem(
             if (showTranslation && !lineTr.isNullOrBlank()) {
                 Text(
                     text = lineTr,
-                    color = color.copy(alpha = color.alpha * 0.6f),
-                    fontSize = 20.sp * textScale,
+                    color = color.copy(alpha = color.alpha * 0.55f),
+                    fontSize = 21.sp * textScale,
                     lineHeight = 26.sp * textScale,
+                    fontWeight = FontWeight.Normal,
                     textAlign = effectiveAlign,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 )
