@@ -229,6 +229,7 @@ private fun RootContent() {
 @Composable
 private fun MainContent() {
     val app = LocalContext.current.nadeko
+    val context = LocalContext.current
     LaunchedEffect(Unit) { app.reloadLibrary() }
 
     val songs by app.repo.songs.collectAsStateWithLifecycle()
