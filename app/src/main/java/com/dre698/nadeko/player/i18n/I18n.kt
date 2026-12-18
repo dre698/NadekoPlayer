@@ -280,6 +280,19 @@ object I18n {
         "Account" to "Akun",
         "Refresh" to "Muat ulang",
         "Couldn't load recommendations." to "Gagal memuat rekomendasi.",
+        "Search songs, albums, artists" to "Cari lagu, album, artis",
+        "All" to "Semua",
+        "Top result" to "Hasil teratas",
+        "See all" to "Lihat semua",
+        "Recent searches" to "Pencarian terakhir",
+        "Clear" to "Hapus",
+        "Use this search" to "Pakai pencarian ini",
+        "Top songs" to "Lagu teratas",
+        "Show all songs" to "Tampilkan semua lagu",
+        "Mix" to "Mix",
+        "Go to artist" to "Buka artis",
+        "Couldn't find this artist" to "Artis tidak ditemukan",
+        "Couldn't load this page." to "Gagal memuat halaman ini.",
     )
 }
 

@@ -44,7 +44,11 @@ import com.dre698.nadeko.player.ui.theme.AlbumTheme
 import com.dre698.nadeko.player.ui.screens.ArtistSeparatorsScreen
 import com.dre698.nadeko.player.ui.screens.ExcludedFoldersScreen
 import com.dre698.nadeko.player.ui.screens.LyricsSourceOrderScreen
+import com.dre698.nadeko.player.ui.screens.YtAlbumScreen
+import com.dre698.nadeko.player.ui.screens.YtArtistScreen
 import com.dre698.nadeko.player.ui.screens.YtPlaylistScreen
+import com.dre698.nadeko.player.yt.YtKind
+import com.dre698.nadeko.player.yt.YtRef
 import com.dre698.nadeko.player.ui.screens.YtTab
 import kotlinx.coroutines.launch
 import android.widget.Toast
@@ -131,7 +135,10 @@ private sealed interface Detail {
     data object ArtistSeparators : Detail
     data object ExcludedFolders : Detail
     data object LyricsSourceOrder : Detail
-    data class OfYt(val id: String, val title: String) : Detail
+    /** The YouTube pages remember the page they were opened from, so back from an album returns to its artist. */
+    data class OfYt(val id: String, val title: String, val from: Detail? = null) : Detail
+    data class OfYtAlbum(val id: String, val title: String, val from: Detail? = null) : Detail
+    data class OfYtArtist(val id: String, val name: String, val from: Detail? = null) : Detail
 }
 
 /** How deep a page sits: tabs, then detail pages, then the pages opened from settings. */
@@ -139,11 +146,19 @@ private val Detail?.depth: Int
     get() = when (this) {
         null -> 0
         Detail.ArtistSeparators, Detail.ExcludedFolders, Detail.LyricsSourceOrder -> 2
+        is Detail.OfYt -> 1 + from.depth
+        is Detail.OfYtAlbum -> 1 + from.depth
+        is Detail.OfYtArtist -> 1 + from.depth
         else -> 1
     }
 
 private val Detail?.parent: Detail?
-    get() = if (depth == 2) Detail.Settings else null
+    get() = when (this) {
+        is Detail.OfYt -> from
+        is Detail.OfYtAlbum -> from
+        is Detail.OfYtArtist -> from
+        else -> if (depth == 2) Detail.Settings else null
+    }
 
 private val destinations = listOf(
     NavDestination("Home", Icons.Rounded.Home),
@@ -330,6 +345,16 @@ private fun MainContent() {
     val sortedArtists = remember(artists, artistSortRaw) { Sorts.sortArtists(artists, artistSort) }
     val sortedPlaylists = remember(playlists, playlistSortRaw) { Sorts.sortPlaylists(playlists, playlistSort) }
 
+    /** Opens a YouTube album, artist or playlist on top of the page that is showing. */
+    fun openYt(ref: YtRef) {
+        val from = detail
+        detail = when (ref.kind) {
+            YtKind.ALBUM -> Detail.OfYtAlbum(ref.id, ref.title, from)
+            YtKind.ARTIST -> Detail.OfYtArtist(ref.id, ref.title, from)
+            YtKind.PLAYLIST -> Detail.OfYt(ref.id, ref.title, from)
+        }
+    }
+
     val actions = remember(app) {
         LibraryActions(
             onPlay = { list, i -> app.controller.play(list, i) },
@@ -338,6 +363,17 @@ private fun MainContent() {
             onEnqueue = { app.controller.enqueue(it) },
             onAddToPlaylist = { addTarget = it },
             onDownload = { app.downloads.enqueue(it) },
+            onOpenYtArtist = { name ->
+                scope.launch {
+                    val id = runCatching { app.yt.findArtist(name) }.getOrNull()
+                    if (id == null) {
+                        Toast.makeText(context, tr("Couldn't find this artist"), Toast.LENGTH_SHORT).show()
+                    } else {
+                        tab = 1
+                        openYt(YtRef(YtKind.ARTIST, id, name))
+                    }
+                }
+            },
         )
     }
 
@@ -411,7 +447,9 @@ private fun MainContent() {
                         onBack = { detail = null },
                     )
                 }
-                d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = null }
+                d is Detail.OfYt -> YtPlaylistScreen(d.id, d.title, current?.id, playing, actions, bottomPadding) { detail = d.from }
+                d is Detail.OfYtAlbum -> YtAlbumScreen(d.id, d.title, current?.id, playing, actions, bottomPadding, { openYt(it) }) { detail = d.from }
+                d is Detail.OfYtArtist -> YtArtistScreen(d.id, d.name, current?.id, playing, actions, bottomPadding, { openYt(it) }) { detail = d.from }
                 d is Detail.Stats -> StatsScreen(songs, current?.id, actions, bottomPadding) { detail = null }
                 d is Detail.Settings -> SettingsScreen(
                     bottomPadding,
@@ -437,7 +475,7 @@ private fun MainContent() {
                     songs, current?.id, playing, actions, bottomPadding,
                     onOpenStats = { detail = Detail.Stats },
                 ) { detail = Detail.Settings }
-                shownTab == 1 -> YtTab(bottomPadding, current?.id, playing, actions) { id, title -> detail = Detail.OfYt(id, title) }
+                shownTab == 1 -> YtTab(bottomPadding, current?.id, playing, actions) { openYt(it) }
                 else -> LibraryScreen(
                     initialTab = libTab,
                     onTabChange = { libTab = it },
@@ -533,9 +571,14 @@ private fun MainContent() {
                     onShowQueueChange = { showQueue = it },
                     onOpenArtist = { name ->
                         setExpanded(false)
-                        tab = 2
-                        libTab = 2
-                        detail = Detail.OfArtist(name)
+                        if (current?.videoId != null) {
+                            // A YouTube song's artist has no entry in the offline library.
+                            actions.onOpenYtArtist(name)
+                        } else {
+                            tab = 2
+                            libTab = 2
+                            detail = Detail.OfArtist(name)
+                        }
                     },
                     modifier = Modifier
                         .graphicsLayer {

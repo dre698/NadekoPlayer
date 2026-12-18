@@ -100,6 +100,8 @@ class LibraryActions(
     val onEnqueue: (Song) -> Unit,
     val onAddToPlaylist: (Song) -> Unit,
     val onDownload: (Song) -> Unit = {},
+    /** Opens the YouTube Music page of an artist, by name; used from the menu of YouTube songs. */
+    val onOpenYtArtist: (String) -> Unit = {},
 )
 
 @Composable
@@ -214,6 +216,10 @@ fun SongRow(
                 ExpressiveMenuItem(text = { Text(tr("Add to queue")) }, onClick = { menu = false; actions.onEnqueue(song) })
                 ExpressiveMenuItem(text = { Text(tr("Add to playlist")) }, onClick = { menu = false; actions.onAddToPlaylist(song) })
                 if (song.videoId != null) {
+                    ExpressiveMenuItem(
+                        text = { Text(tr("Go to artist")) },
+                        onClick = { menu = false; actions.onOpenYtArtist(song.artists.firstOrNull() ?: song.artist) },
+                    )
                     ExpressiveMenuItem(text = { Text(tr("Download")) }, onClick = { menu = false; actions.onDownload(song) })
                 }
                 if (onRemove != null) {

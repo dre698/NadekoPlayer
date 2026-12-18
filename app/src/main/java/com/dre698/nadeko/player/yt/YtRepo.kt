@@ -3,6 +3,8 @@ package com.dre698.nadeko.player.yt
 import android.content.Context
 import com.dre698.nadeko.player.data.Song
 import com.dre698.nadeko.player.playback.PlayerController
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 class YtRepo(context: Context, private val controller: PlayerController) {
     val auth = YtAuth(context)
     val remote = RemoteStore(context)
+    val history = SearchHistory(context)
     private val client = YtClient(auth)
 
     init {
@@ -45,7 +48,79 @@ class YtRepo(context: Context, private val controller: PlayerController) {
 
     suspend fun playlists(): List<YtPlaylist> = client.libraryPlaylists()
     suspend fun songs(playlistId: String): YtTracks = client.playlistSongs(playlistId).also { register(it.songs) }
-    suspend fun search(query: String): List<Song> = register(client.search(query))
+
+    // ---- search -------------------------------------------------------------------------
+
+    /** First pages and All-tab results seen so far, so switching tabs or coming back doesn't search again. */
+    private val pages = HashMap<String, YtSearchPage>()
+    private val alls = HashMap<String, YtAllResults>()
+
+    private fun key(query: String, filter: YtFilter) = "${filter.name}|${query.trim().lowercase()}"
+
+    fun cachedPage(query: String, filter: YtFilter): YtSearchPage? = pages[key(query, filter)]
+
+    fun cachedAll(query: String): YtAllResults? = alls[key(query, YtFilter.ALL)]
+
+    private fun tracks(rows: List<YtResult>) = rows.filterIsInstance<YtResult.Track>().map { it.song }
+
+    suspend fun search(query: String, filter: YtFilter): YtSearchPage = client.search(query, filter).also {
+        if (pages.size > 40) pages.clear()
+        pages[key(query, filter)] = it
+        register(tracks(it.rows))
+    }
+
+    suspend fun searchMore(token: String): YtSearchPage = client.searchMore(token).also { register(tracks(it.rows)) }
+
+    /**
+     * The All tab: the unfiltered search (for its top result) and one filtered search per kind, run side by
+     * side, so every kind gets a full first batch instead of the few rows the mixed page lists.
+     */
+    suspend fun searchAll(query: String): YtAllResults = coroutineScope {
+        val jobs = YtFilter.values().associateWith { f -> async { runCatching { client.search(query, f) } } }
+        val res = jobs.mapValues { it.value.await() }
+        if (res.values.all { it.isFailure }) throw res.values.first().exceptionOrNull() ?: java.io.IOException("Search failed")
+        val mixed = res[YtFilter.ALL]?.getOrNull()
+        fun rows(f: YtFilter): List<YtResult> = res[f]?.getOrNull()?.rows ?: mixed?.rows.orEmpty()
+        fun entities(f: YtFilter, kind: YtKind) =
+            rows(f).filterIsInstance<YtResult.Entity>().map { it.item }.filter { it.kind == kind }
+        val songs = tracks(rows(YtFilter.SONGS))
+        val all = YtAllResults(
+            top = mixed?.top,
+            songs = songs,
+            albums = entities(YtFilter.ALBUMS, YtKind.ALBUM),
+            artists = entities(YtFilter.ARTISTS, YtKind.ARTIST),
+            playlists = entities(YtFilter.PLAYLISTS, YtKind.PLAYLIST),
+        )
+        register(songs + listOfNotNull((all.top as? YtResult.Track)?.song))
+        if (alls.size > 20) alls.clear()
+        alls[key(query, YtFilter.ALL)] = all
+        all
+    }
+
+    suspend fun suggestions(input: String): List<String> = client.suggestions(input)
+
+    // ---- artist and album pages ---------------------------------------------------------
+
+    suspend fun artist(id: String): YtArtist = client.artist(id).also { a ->
+        register(a.songs + a.sections.flatMap { s -> s.items.filterIsInstance<HomeItem.Track>().map { it.song } })
+    }
+
+    suspend fun album(id: String): YtAlbum = client.album(id).also { register(it.songs) }
+
+    suspend fun watchQueue(w: YtWatch): List<Song> = register(client.watchQueue(w))
+
+    private val artistIds = HashMap<String, String?>()
+
+    /** The artist page for a name read off a song, which carries no channel id of its own. */
+    suspend fun findArtist(name: String): String? {
+        val k = name.trim().lowercase()
+        if (artistIds.containsKey(k)) return artistIds[k]
+        val hits = client.search(name, YtFilter.ARTISTS).rows
+            .filterIsInstance<YtResult.Entity>().map { it.item }.filter { it.kind == YtKind.ARTIST }
+        val id = (hits.firstOrNull { it.title.equals(name.trim(), ignoreCase = true) } ?: hits.firstOrNull())?.id
+        artistIds[k] = id
+        return id
+    }
 
     private val _liked = MutableStateFlow<Set<String>>(emptySet())
 

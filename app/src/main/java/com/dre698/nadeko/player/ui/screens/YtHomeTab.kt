@@ -60,6 +60,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +78,10 @@ import com.dre698.nadeko.player.i18n.tr
 import com.dre698.nadeko.player.nadeko
 import com.dre698.nadeko.player.yt.HomeFeed
 import com.dre698.nadeko.player.yt.HomeItem
+import com.dre698.nadeko.player.yt.YtFilter
+import com.dre698.nadeko.player.yt.YtKind
 import com.dre698.nadeko.player.yt.YtPlaylist
+import com.dre698.nadeko.player.yt.YtRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -88,7 +95,7 @@ fun YtTab(
     currentId: Long?,
     isPlaying: Boolean,
     actions: LibraryActions,
-    onOpenPlaylist: (id: String, title: String) -> Unit,
+    onOpen: (YtRef) -> Unit,
 ) {
     val app = LocalContext.current.nadeko
     val yt = app.yt
@@ -101,9 +108,12 @@ fun YtTab(
     var menu by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Song>?>(null) }
-    var searching by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf(false) }
+    // The query that was actually searched; null while the field is being edited (history and suggestions show).
+    var submitted by rememberSaveable { mutableStateOf<String?>(null) }
+    var filterName by rememberSaveable { mutableStateOf(YtFilter.ALL.name) }
+    val filter = YtFilter.valueOf(filterName)
+    val focusManager = LocalFocusManager.current
+    val searchFocus = remember { FocusRequester() }
     var chip by rememberSaveable { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
@@ -155,27 +165,24 @@ fun YtTab(
         }
     }
 
-    fun search() {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            results = null
-            return
-        }
-        scope.launch {
-            searching = true
-            searchError = false
-            runCatching { yt.search(q) }.onSuccess { results = it }.onFailure { searchError = true }
-            searching = false
-        }
+    fun submit(text: String) {
+        val q = text.trim()
+        if (q.isEmpty()) return
+        query = q
+        submitted = q
+        yt.history.add(q)
+        focusManager.clearFocus()
     }
 
     fun closeSearch() {
         searchOpen = false
         query = ""
-        results = null
-        searchError = false
+        submitted = null
+        filterName = YtFilter.ALL.name
+        focusManager.clearFocus()
     }
     val searchBack = rememberBackProgress(searchOpen && !LocalBackBlocked.current) { closeSearch() }
+    LaunchedEffect(searchOpen) { if (searchOpen) searchFocus.requestFocus() }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,25 +225,45 @@ fun YtTab(
         if (searchOpen) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it; if (it.isEmpty()) results = null },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).predictiveShrink(searchBack),
+                onValueChange = { query = it; submitted = null },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)
+                    .focusRequester(searchFocus).predictiveShrink(searchBack),
                 singleLine = true,
                 shape = RoundedCornerShape(28.dp),
-                placeholder = { Text(tr("Search songs")) },
+                placeholder = { Text(tr("Search songs, albums, artists")) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { query = ""; submitted = null; searchFocus.requestFocus() }) {
+                            Icon(Icons.Rounded.Close, tr("Clear"))
+                        }
+                    }
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { search() }),
+                keyboardActions = KeyboardActions(onSearch = { submit(query) }),
             )
         }
 
-        val found = results
+        val searched = submitted
         when {
-            searching -> Centered { LoadingIndicator() }
-            searchError -> Centered { Text(tr("Search failed. Check your connection.")) }
-            found != null -> {
-                if (found.isEmpty()) Centered { Text(tr("No results.")) }
-                else SongList(found, currentId, isPlaying, actions, bottomPadding, Modifier.weight(1f))
-            }
+            searchOpen && searched != null -> YtSearchResults(
+                query = searched,
+                filter = filter,
+                onFilter = { filterName = it.name },
+                currentId = currentId,
+                isPlaying = isPlaying,
+                actions = actions,
+                bottomPadding = bottomPadding,
+                onPlaySong = { play(it, listOf(it)) },
+                onOpen = onOpen,
+                modifier = Modifier.weight(1f),
+            )
+            searchOpen -> YtSuggestions(
+                query = query,
+                onSearch = { submit(it) },
+                onFill = { query = it },
+                modifier = Modifier.weight(1f),
+            )
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = bottomPadding)) {
                 val current = feed
                 val tracks = current?.sections?.firstNotNullOfOrNull { s ->
@@ -281,7 +308,7 @@ fun YtTab(
                         item(key = "playlists-title") { SectionTitle(tr("Your playlists")) }
                         item(key = "playlists") {
                             CardRow(playlists, rows = 1) { p ->
-                                MediaCard(p.title, p.subtitle, { UrlArt(p.thumb, p.title, it) }) { onOpenPlaylist(p.id, p.title) }
+                                MediaCard(p.title, p.subtitle, { UrlArt(p.thumb, p.title, it) }) { onOpen(YtRef(YtKind.PLAYLIST, p.id, p.title)) }
                             }
                         }
                     }
@@ -308,10 +335,11 @@ fun YtTab(
                                             val song = entry.song
                                             MediaCard(song.title, song.artist, { UrlArt(song.artUrl, song.title, it) }) { play(song, songs) }
                                         }
-                                        is HomeItem.Collection ->
-                                            MediaCard(entry.title, entry.subtitle, { UrlArt(entry.thumb, entry.title, it) }) {
-                                                onOpenPlaylist(entry.id, entry.title)
-                                            }
+                                        is HomeItem.Collection -> {
+                                            val ref = YtRef(entry.kind, entry.id, entry.title)
+                                            if (entry.kind == YtKind.ARTIST) ArtistCard(entry.title, entry.subtitle, entry.thumb) { onOpen(ref) }
+                                            else MediaCard(entry.title, entry.subtitle, { UrlArt(entry.thumb, entry.title, it) }) { onOpen(ref) }
+                                        }
                                     }
                                 }
                             }
@@ -350,7 +378,7 @@ fun YtTab(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
@@ -410,7 +438,7 @@ private fun StreakCard(days: Int) {
 
 /** Horizontally scrolling cards, stacked [rows] high. */
 @Composable
-private fun <T> CardRow(list: List<T>, rows: Int, card: @Composable (T) -> Unit) {
+internal fun <T> CardRow(list: List<T>, rows: Int, card: @Composable (T) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list.chunked(rows)) { column ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { column.forEach { card(it) } }
@@ -419,7 +447,7 @@ private fun <T> CardRow(list: List<T>, rows: Int, card: @Composable (T) -> Unit)
 }
 
 @Composable
-private fun MediaCard(title: String, subtitle: String, art: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
+internal fun MediaCard(title: String, subtitle: String, art: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
     Column(Modifier.width(120.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
         art(Modifier.size(120.dp))
         Text(
@@ -466,10 +494,16 @@ private fun GoToGrid(songs: List<Song>, onClick: (Song) -> Unit) {
 }
 
 @Composable
-private fun UrlArt(url: String?, title: String, modifier: Modifier) {
-    val img by rememberUrlImage(url, 384)
+internal fun UrlArt(
+    url: String?,
+    title: String,
+    modifier: Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    px: Int = 384,
+) {
+    val img by rememberUrlImage(url, px)
     Box(
-        modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         val bmp = img
