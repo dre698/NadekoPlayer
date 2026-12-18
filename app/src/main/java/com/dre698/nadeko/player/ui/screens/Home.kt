@@ -239,7 +239,11 @@ private fun CollageTile(song: Song?, modifier: Modifier, corner: Dp, onClick: ()
 @Composable
 private fun RecentCard(song: Song, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.width(132.dp).clip(shape).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Only the cover is rounded: clipping the whole column with the rounded shape cut the artist's first letter.
+    Column(
+        Modifier.width(132.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         SongArt(song, Modifier.size(132.dp), shape, px = 384)
         Text(
             song.title,
