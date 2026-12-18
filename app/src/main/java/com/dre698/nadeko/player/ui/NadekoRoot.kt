@@ -282,6 +282,8 @@ private fun MainContent() {
     )
     // The open player has its own drag: pulling up past fully expanded opens the queue.
     var showQueue by remember { mutableStateOf(false) }
+    // The lyrics page owns vertical drags, so pulling up there must not open the queue.
+    var lyricsOpen by remember { mutableStateOf(false) }
     val queueSwipe = with(LocalDensity.current) { 72.dp.toPx() }
     val pullUp = remember { floatArrayOf(0f) }
     val draggedDown = remember { booleanArrayOf(false) }
@@ -309,7 +311,7 @@ private fun MainContent() {
                     else -> expansion.value > 0.5f
                 }
                 setExpanded(target, f)
-            } else if (pullUp[0] > queueSwipe || (pullUp[0] > 0f && v < -1200f)) {
+            } else if (!lyricsOpen && (pullUp[0] > queueSwipe || (pullUp[0] > 0f && v < -1200f))) {
                 showQueue = true
             }
         },
@@ -570,6 +572,7 @@ private fun MainContent() {
                     onCollapse = { setExpanded(false) },
                     showQueue = showQueue,
                     onShowQueueChange = { showQueue = it },
+                    onLyricsOpenChange = { lyricsOpen = it },
                     onOpenArtist = { name ->
                         setExpanded(false)
                         if (current?.videoId != null) {

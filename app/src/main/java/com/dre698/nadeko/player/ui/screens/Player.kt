@@ -247,6 +247,7 @@ fun FullPlayer(
     onOpenArtist: (String) -> Unit,
     showQueue: Boolean,
     onShowQueueChange: (Boolean) -> Unit,
+    onLyricsOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -265,6 +266,8 @@ fun FullPlayer(
     val scope = rememberCoroutineScope()
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showLyrics) { onLyricsOpenChange(showLyrics) }
+    DisposableEffect(Unit) { onDispose { onLyricsOpenChange(false) } }
     var showArtists by remember { mutableStateOf(false) }
     var showLyricsMenu by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }
