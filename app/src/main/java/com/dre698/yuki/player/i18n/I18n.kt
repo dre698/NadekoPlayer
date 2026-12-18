@@ -151,6 +151,7 @@ object I18n {
         "Your Mix" to "Mix Kamu",
         "Recently played" to "Baru diputar",
         "Daily mix" to "Mix harian",
+        "Tap to open" to "Ketuk untuk membuka",
         "Listening stats" to "Statistik mendengarkan",
         "Plays" to "Putaran",
         "Day streak" to "Hari beruntun",

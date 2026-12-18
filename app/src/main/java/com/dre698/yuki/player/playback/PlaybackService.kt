@@ -31,12 +31,18 @@ import com.dre698.yuki.player.playback.eq.EqualizerProcessor
 import com.dre698.yuki.player.playback.eq.EqStore
 import com.dre698.yuki.player.playback.eq.manualCurve
 import kotlinx.coroutines.flow.combine
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionError
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
 
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private val equalizer = EqualizerProcessor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -129,10 +135,11 @@ class PlaybackService : MediaSessionService() {
             combine(settings.eqEnabled.flow, settings.eqBands.flow) { on, bands -> on to bands }
                 .collect { (on, bands) -> equalizer.setTuning(on, manualCurve(EqStore.parseBands(bands))) }
         }
-        session = MediaSession.Builder(this, WrappingNextPlayer(player)).build()
+        val app = application as YukiApp
+        session = MediaLibrarySession.Builder(this, WrappingNextPlayer(player), LibraryCallback(app, BrowseTree(app), scope)).build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -195,5 +202,153 @@ private class WrappingNextPlayer(private val exo: ExoPlayer) : ForwardingPlayer(
         exo.seekToDefaultPosition(target)
         exo.play()
         return true
+    }
+}
+
+/**
+ * Lets Android Auto (and other media browsers) browse the library and start songs from it. Items the app's own
+ * controller sends already carry a URI and pass through untouched.
+ */
+private class LibraryCallback(
+    private val app: YukiApp,
+    private val tree: BrowseTree,
+    private val scope: CoroutineScope,
+) : MediaLibraryService.MediaLibrarySession.Callback {
+
+    private fun <T> async(block: suspend () -> T): ListenableFuture<T> {
+        val future = SettableFuture.create<T>()
+        scope.launch {
+            try {
+                future.set(block())
+            } catch (e: Exception) {
+                future.setException(e)
+            }
+        }
+        return future
+    }
+
+    override fun onGetLibraryRoot(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        params: MediaLibraryService.LibraryParams?,
+    ): ListenableFuture<LibraryResult<MediaItem>> =
+        Futures.immediateFuture(LibraryResult.ofItem(tree.root(), params))
+
+    override fun onGetChildren(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        params: MediaLibraryService.LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = async {
+        app.ensureLibrary()
+        val all = tree.children(parentId)
+        if (all == null) {
+            LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_BAD_VALUE)
+        } else {
+            LibraryResult.ofItemList(ImmutableList.copyOf(paged(all, page, pageSize)), params)
+        }
+    }
+
+    override fun onGetItem(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        mediaId: String,
+    ): ListenableFuture<LibraryResult<MediaItem>> = async {
+        app.ensureLibrary()
+        tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError<MediaItem>(SessionError.ERROR_BAD_VALUE)
+    }
+
+    override fun onSearch(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        params: MediaLibraryService.LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> = async {
+        app.ensureLibrary()
+        session.notifySearchResultChanged(browser, query, tree.search(query).size, params)
+        LibraryResult.ofVoid()
+    }
+
+    override fun onGetSearchResult(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: MediaLibraryService.LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = async {
+        app.ensureLibrary()
+        val items = tree.search(query).map { tree.songItem(it, BrowseTree.SONGS) }
+        LibraryResult.ofItemList(ImmutableList.copyOf(paged(items, page, pageSize)), params)
+    }
+
+    override fun onSetMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        // The app's own controller: items are complete already.
+        if (mediaItems.isNotEmpty() && mediaItems.all { it.localConfiguration != null }) {
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs))
+        }
+        return async {
+            app.ensureLibrary()
+            val picked = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
+            val parsed = picked?.mediaId?.let { BrowseTree.parseSong(it) }
+            val query = picked?.requestMetadata?.searchQuery
+            if (mediaItems.size == 1 && parsed != null) {
+                // A song picked from a list queues that whole list, starting at the song.
+                val (songId, parent) = parsed
+                val list = tree.songsOf(parent).orEmpty()
+                val at = list.indexOfFirst { it.id == songId }
+                if (at >= 0) {
+                    return@async MediaSession.MediaItemsWithStartPosition(list.map { it.toMediaItem() }, at, C.TIME_UNSET)
+                }
+            }
+            if (mediaItems.size == 1 && !query.isNullOrBlank()) {
+                // A voice request such as "play <song or artist>".
+                val found = tree.search(query)
+                if (found.isNotEmpty()) {
+                    return@async MediaSession.MediaItemsWithStartPosition(found.map { it.toMediaItem() }, 0, C.TIME_UNSET)
+                }
+            }
+            MediaSession.MediaItemsWithStartPosition(resolve(mediaItems), 0, C.TIME_UNSET)
+        }
+    }
+
+    override fun onAddMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+    ): ListenableFuture<MutableList<MediaItem>> {
+        if (mediaItems.all { it.localConfiguration != null }) return Futures.immediateFuture(mediaItems)
+        return async {
+            app.ensureLibrary()
+            resolve(mediaItems).toMutableList()
+        }
+    }
+
+    /** Turns browse ids (a song, or a list that stands for its songs) into playable queue items. */
+    private fun resolve(items: List<MediaItem>): List<MediaItem> = items.flatMap { item ->
+        when {
+            item.localConfiguration != null -> listOf(item)
+            else -> {
+                val parsed = BrowseTree.parseSong(item.mediaId)
+                if (parsed != null) {
+                    listOfNotNull(app.controller.songById(parsed.first.toString())?.toMediaItem())
+                } else {
+                    (tree.songsOf(item.mediaId) ?: listOfNotNull(app.controller.songById(item.mediaId))).map { it.toMediaItem() }
+                }
+            }
+        }
+    }
+
+    private fun <T> paged(all: List<T>, page: Int, pageSize: Int): List<T> {
+        val from = (page.toLong() * pageSize).coerceIn(0L, all.size.toLong()).toInt()
+        return all.subList(from, all.size).take(pageSize.coerceAtLeast(0))
     }
 }

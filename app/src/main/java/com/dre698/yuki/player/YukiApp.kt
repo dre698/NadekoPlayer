@@ -26,6 +26,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.glance.appwidget.updateAll
+import com.dre698.yuki.player.widget.YukiWidget
 
 class YukiApp : Application() {
 
@@ -92,6 +97,17 @@ class YukiApp : Application() {
             }
         }
 
+        // The home screen widget follows playback. The first (empty) state is skipped so a cold start
+        // does not blank a widget that still shows the last song.
+        scope.launch {
+            combine(controller.currentSong, controller.isPlaying, controller.shuffle, controller.repeat) { song, playing, shuffle, repeat ->
+                listOf(song?.id, playing, shuffle, repeat)
+            }
+                .drop(1)
+                .debounce(200)
+                .collect { runCatching { YukiWidget().updateAll(this@YukiApp) } }
+        }
+
         I18n.lang = settings.language.flow.value
         scope.launch { settings.language.flow.collect { I18n.lang = it } }
 
@@ -114,6 +130,19 @@ class YukiApp : Application() {
                 .drop(1)
                 .debounce(300)
                 .collect { controller.setLibrary(repo.resplit() + yt.remote.all()) }
+        }
+    }
+
+    private val libraryLock = Mutex()
+
+    /**
+     * Loads the library when nothing has yet (a widget tap or Android Auto can start the process without the
+     * UI); without the audio permission it quietly stays empty.
+     */
+    suspend fun ensureLibrary() = withContext(Dispatchers.Main.immediate) {
+        // The player's controller is main-thread only, and setLibrary touches it.
+        libraryLock.withLock {
+            if (!repo.loaded.value) runCatching { reloadLibrary() }
         }
     }
 

@@ -147,6 +147,9 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         }
     }
 
+    /** The song behind a queue item's media id, or null when it is not in the library. */
+    fun songById(mediaId: String): Song? = library[mediaId]
+
     fun setLibrary(songs: List<Song>) {
         library = songs.associateBy { it.id.toString() }
         libraryLoaded = true
@@ -384,19 +387,20 @@ class PlayerController(private val context: Context, private val scope: Coroutin
             c.play()
         }
     }
-
-    private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
-        .setMediaId(id.toString())
-        .setUri(uri)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setArtworkUri(Uri.parse(artUrl ?: "content://media/external/audio/albumart/$albumId"))
-                .build()
-        )
-        .build()
 }
+
+/** The queue item for a song; the media id is the song id, which [PlayerController] maps back to the song. */
+fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+    .setMediaId(id.toString())
+    .setUri(uri)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setArtworkUri(Uri.parse(artUrl ?: "content://media/external/audio/albumart/$albumId"))
+            .build()
+    )
+    .build()
 
 private const val SLEEP_FADE_MS = 8_000L

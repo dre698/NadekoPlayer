@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Yuki Player</string>
+    <string name="widget_description">Cover, song and playback controls</string>
 </resources>
