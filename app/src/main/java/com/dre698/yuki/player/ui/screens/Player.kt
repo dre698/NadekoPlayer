@@ -18,6 +18,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
+import com.dre698.yuki.player.ui.components.MarqueeText
 import com.dre698.yuki.player.ui.components.PredictiveSeekBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -226,8 +227,8 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
                 SongArt(song, Modifier.size(unit), RoundedCornerShape(if (playing) unit / 2 else if (compact) 14.dp else 16.dp))
                 Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
-                    Text(song.artists.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
+                    MarqueeText(song.title, fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
+                    MarqueeText(song.artists.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
                 }
                 MorphIconButton(
                     onClick = controller::togglePlay,
@@ -496,11 +497,9 @@ fun FullPlayer(
                     SongSwitcher(song, Modifier.weight(1f).padding(end = 12.dp)) { shown ->
                         val names = shown?.artists.orEmpty()
                         Column(Modifier.fillMaxWidth()) {
-                            Text(shown?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-                            Text(
+                            MarqueeText(shown?.title.orEmpty(), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                            MarqueeText(
                                 names.joinToString(", "),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                                 modifier = Modifier
@@ -678,11 +677,9 @@ private fun NowPlayingPill(song: Song, onClick: () -> Unit) {
             SongArt(song, Modifier.size(48.dp), RoundedCornerShape(24.dp))
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
-                Text(
+                MarqueeText(song.title, fontWeight = FontWeight.Bold)
+                MarqueeText(
                     song.artists.joinToString(", "),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                 )

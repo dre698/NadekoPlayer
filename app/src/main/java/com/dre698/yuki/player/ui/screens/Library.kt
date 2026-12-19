@@ -20,6 +20,7 @@ import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.platform.LocalContext
+import com.dre698.yuki.player.ui.components.MarqueeText
 import com.dre698.yuki.player.ui.components.MultiSelectionSheet
 import com.dre698.yuki.player.ui.components.SelectionActionRow
 import com.dre698.yuki.player.ui.components.SelectionCountPill
@@ -266,14 +267,24 @@ fun SongRow(
             Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(
-                song.artists.joinToString(", ") + if (song.durationMs > 0) " · ${formatTime(song.durationMs)}" else "",
-                color = if (selected || isCurrent) tint.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // The playing song scrolls its title and artists when they are too long, like PixelPlayer's.
+            if (isCurrent && !selecting) {
+                MarqueeText(song.title, color = tint, fontWeight = FontWeight.SemiBold)
+                MarqueeText(
+                    song.artists.joinToString(", ") + if (song.durationMs > 0) " · ${formatTime(song.durationMs)}" else "",
+                    color = tint.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                Text(
+                    song.artists.joinToString(", ") + if (song.durationMs > 0) " · ${formatTime(song.durationMs)}" else "",
+                    color = if (selected || isCurrent) tint.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (selecting) {
             Spacer(Modifier.width(16.dp))
