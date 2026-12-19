@@ -1,0 +1,176 @@
+<div align="center">
+
+<br/>
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Yuki Player icon" width="160" />
+
+# Yuki Player
+
+### Material 3 Expressive music player for Android
+
+<br/>
+
+[![Latest release](https://img.shields.io/github/v/release/dre698/YukiPlayer?style=for-the-badge&labelColor=0d1117)](https://github.com/dre698/YukiPlayer/releases)
+[![Downloads](https://img.shields.io/github/downloads/dre698/YukiPlayer/total?style=for-the-badge&labelColor=0d1117)](https://github.com/dre698/YukiPlayer/releases)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green?style=for-the-badge&logo=android&labelColor=0d1117)
+![Kotlin](https://img.shields.io/badge/Kotlin-100%25-purple?style=for-the-badge&logo=kotlin&labelColor=0d1117)
+
+<br/>
+
+[**Download**](#download) · [**Features**](#features) · [**Build**](#build) · [**Structure**](#project-structure) · [**Disclaimer**](#disclaimer)
+
+</div>
+
+> [!IMPORTANT]
+> Yuki Player is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
+
+---
+
+<div align="center">
+
+<h1><a id="features"></a>Features</h1>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+
+#### 🎵 Playback
+- **Local library** via MediaStore, with folder exclusion, sorting and fast scroll.
+- **YouTube Music streaming**: search, home, artists and albums, with optional Google account sign-in.
+- **Audio quality**: Low (about 64 kbps), Medium (YouTube Opus) or Lossless.
+- **Addons**: plug in your own HTTP server (`/manifest.json`, `/search`, `/stream/{id}`) as a lossless source, with YouTube as fallback.
+- **7-band equalizer** built as a Media3 audio processor.
+- **Downloads** from streaming sources.
+- **Media notification**, home screen widget (Glance) and Android Auto browse tree.
+
+#### 🎤 Lyrics
+- **Word-synced and line-synced** lyrics (TTML, LRC, JSON).
+- **Sources**: saved lyrics, local `.ttml`/`.lrc` next to the song, Apple Music, Better Lyrics, Binimum, LyricsPlus, LRCMUX and LRCLIB.
+- **Reorderable source priority**.
+- **Romanization** for Japanese (Kuromoji), Korean, Cyrillic, Greek, Thai, Devanagari and Chinese.
+- **Translation** to the app language with Google Translate, or optional AI translation (Gemini / OpenAI-compatible, bring your own API key).
+
+    </td>
+    <td width="50%" valign="top">
+
+#### 📚 Library & Discovery
+- **Daily Mix** and **Your Mix** built from your listening history.
+- **Listening stats**.
+- **Playlists** with custom covers.
+- **Smart artist splitting** for `feat.`, `;`, `vs.` and more.
+- **Tag editor** powered by TagLib.
+- **Backup and restore**.
+
+#### 🎨 Experience
+- **Dynamic album-art theming** with Material Kolor.
+- **Expressive UI**: wavy seek bar, morphing controls, floating nav bar, predictive back animations.
+- **Google Sans Flex** typography.
+- **In-app updater** that reads GitHub releases and lists the commits since your version.
+- **Languages**: English and Indonesian, picked from the device language on first launch.
+
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="download"></a>Download</h1>
+
+<a href="https://github.com/dre698/YukiPlayer/releases/latest"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
+
+Grab the latest signed APK from the [Releases](https://github.com/dre698/YukiPlayer/releases) page. Sideloading requires enabling "Install unknown apps" for whichever app you download it with.
+
+</div>
+
+---
+
+## 🛠️ Tech Stack
+
+| Category | Technology |
+|----------|------------|
+| **Language** | Kotlin 2.4 |
+| **UI** | Jetpack Compose, Material 3 (Expressive) |
+| **Audio engine** | Media3 ExoPlayer + MediaSession |
+| **Streaming** | NewPipeExtractor |
+| **Widgets** | Glance |
+| **Theming** | Palette, Material Kolor |
+| **Metadata** | TagLib |
+| **Romanization** | Kuromoji (IPADIC) + ICU Transliterator |
+| **Async** | Kotlin Coroutines & Flow |
+| **Build** | Gradle (Kotlin DSL), AGP 9.2, JDK 21 |
+
+## 📱 Requirements
+
+- **Android 8.0** (API 26) or newer
+- Internet for streaming, lyrics and updates
+- Audio/storage permission to read the local library
+
+## 🚀 Build
+
+Requirements: JDK 21 and Android SDK 37.
+
+```sh
+git clone https://github.com/dre698/YukiPlayer.git
+cd YukiPlayer
+./gradlew :app:assembleDebug
+```
+
+Release build:
+
+```sh
+./gradlew :app:assembleRelease
+```
+
+Without a keystore the release build is signed with the debug key. To sign with your own, set `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
+
+`versionCode` is the git commit count and `versionName` is the latest git tag, so clone with full history.
+
+### CI
+
+`.github/workflows/build.yml` builds a signed APK on manual dispatch or when a tag is pushed. A tag push also publishes a GitHub Release whose notes are the commit messages since the previous build.
+
+Required secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `BOT_TOKEN`.
+
+## 📂 Project Structure
+
+```
+app/src/main/java/com/dre698/yuki/player/
+├── data/        # Library, playlists, history, settings, backup, daily mix
+├── playback/    # PlaybackService, PlayerController, equalizer, browse tree
+├── lyrics/      # Sources, LRC/TTML parsers, romanizer, translator
+├── yt/          # YouTube Music client, auth, repository
+├── stream/      # Audio quality, addon client/store, track matcher
+├── download/    # Download service and storage
+├── update/      # GitHub release updater
+├── widget/      # Glance home screen widget
+├── i18n/        # English / Indonesian strings
+└── ui/          # Screens, components, theme
+```
+
+---
+
+<div align="center">
+
+<h1><a id="disclaimer"></a>Disclaimer</h1>
+
+Yuki Player is an independent third-party audio player. It is **not** associated with Google LLC, YouTube or any of their parent companies.
+
+* **No media hosting:** it does not host or store copyrighted music. It scans local storage or streams from public and user-authenticated sources.
+* **Your responsibility:** make sure your usage follows your local copyright laws and the terms of the services you connect to.
+
+</div>
+
+---
+
+<div align="center">
+
+### 🙏 Credits
+
+Lyrics providers: [Binimum](https://github.com/binimum), [Better Lyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [LRCLIB](https://lrclib.net) and Apple Music.<br/>
+Libraries: [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [Kuromoji](https://github.com/atilika/kuromoji), [TagLib](https://github.com/Kyant0/taglib), [Material Kolor](https://github.com/jordond/MaterialKolor), [Reorderable](https://github.com/Calvin-LL/Reorderable).
+
+</div>
