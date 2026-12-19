@@ -383,7 +383,7 @@ fun SongInfoSheet(
             shapes = MaterialTheme.shapes,
             typography = roundedTypography(MaterialTheme.typography),
         ) {
-        PredictiveBottomSheet(onDismiss = onDismiss) {
+        PredictiveBottomSheet(onDismiss = onDismiss, scrimAlpha = 0.75f) {
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(

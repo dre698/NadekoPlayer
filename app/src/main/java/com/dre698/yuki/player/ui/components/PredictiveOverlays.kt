@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -73,6 +74,8 @@ fun PredictiveBottomSheet(
     modifier: Modifier = Modifier,
     /** True to take the whole height below the status bar, false to wrap the content. */
     fillHeight: Boolean = false,
+    /** How dark the area behind the sheet gets once it is fully open. */
+    scrimAlpha: Float = 0.4f,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -123,7 +126,12 @@ fun PredictiveBottomSheet(
         }
     }
 
-    LaunchedEffect(Unit) { hidden.animateTo(0f, tween(300)) }
+    LaunchedEffect(Unit) {
+        // Let the first frames compose and lay out the content before sliding in, or the start of the slide stutters.
+        withFrameNanos { }
+        withFrameNanos { }
+        hidden.animateTo(0f, tween(300))
+    }
 
     PredictiveBackHandler { events ->
         try {
@@ -141,7 +149,7 @@ fun PredictiveBottomSheet(
                 .fillMaxSize()
                 .drawBehind {
                     val open = (1f - hidden.value - dragPx / height).coerceIn(0f, 1f) * (1f - back.value)
-                    drawRect(Color.Black, alpha = 0.4f * open)
+                    drawRect(Color.Black, alpha = scrimAlpha * open)
                 }
                 .pointerInput(Unit) { detectTapGestures { close() } },
         )
