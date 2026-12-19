@@ -479,7 +479,7 @@ fun SongInfoSheet(
                                         ) {
                                             Icon(Icons.Rounded.NotificationsActive, null, Modifier.size(24.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text(tr("Set as sound"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(tr("Set as sound"), fontFamily = GoogleSansRounded, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     Spacer(Modifier.height(80.dp))
@@ -637,7 +637,12 @@ private fun TopActions(favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> 
         ) {
             Icon(Icons.Rounded.PlayArrow, tr("Play"))
             Spacer(Modifier.width(6.dp))
-            Text(tr("Play"), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                tr("Play"),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansRounded),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         FilledIconButton(
             onClick = onFavorite,
@@ -684,7 +689,7 @@ private fun PillButton(
     ) {
         Icon(icon, label)
         Spacer(Modifier.width(6.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontFamily = GoogleSansRounded, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
