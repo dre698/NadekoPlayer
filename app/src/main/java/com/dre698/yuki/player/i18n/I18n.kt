@@ -251,6 +251,7 @@ object I18n {
         "Off: lyrics are translated with Google Translate" to "Mati: lirik diterjemahkan dengan Google Translate",
         "Without an API key Google Translate is still used." to "Tanpa API key tetap memakai Google Translate.",
         "Gemini model" to "Model Gemini",
+        "Get a free Gemini API key" to "Ambil API key Gemini gratis",
         "From the lyrics source" to "Bawaan sumber lirik",
         "AI failed" to "AI gagal",
         "Lyrics are translated with Google Translate. Add an API key to use AI instead, from the next song." to "Lirik diterjemahkan dengan Google Translate. Tambahkan API key untuk memakai AI, berlaku mulai lagu berikutnya.",

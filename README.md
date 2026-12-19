@@ -181,7 +181,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. 
 
 ### 🙏 Credits
 
-Lyrics providers: [Binimum](https://github.com/binimum), [Better Lyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [LRCLIB](https://lrclib.net) and Apple Music.<br/>
+Lyrics providers: [Binimum](https://github.com/binimum), [Better Lyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [LRCMUX](https://lrcmux.dev), [LRCLIB](https://lrclib.net) and Apple Music.<br/>
 Libraries: [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), [Kuromoji](https://github.com/atilika/kuromoji), [TagLib](https://github.com/Kyant0/taglib), [Material Kolor](https://github.com/jordond/MaterialKolor), [Reorderable](https://github.com/Calvin-LL/Reorderable).
 
 </div>

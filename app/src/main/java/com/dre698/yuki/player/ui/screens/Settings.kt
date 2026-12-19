@@ -536,7 +536,8 @@ private fun LyricsPage(onOpenLyricsSourceOrder: () -> Unit) {
 
 @Composable
 private fun AiPage() {
-    val settings = LocalContext.current.yuki.settings
+    val context = LocalContext.current
+    val settings = context.yuki.settings
     Section(tr("AI translation")) {
         val useAi by settings.useAiTranslation.flow.collectAsStateWithLifecycle()
         SwitchRow(tr("Translate with AI"), tr("Off: lyrics are translated with Google Translate"), settings.useAiTranslation, Icons.Rounded.AutoAwesome)
@@ -561,6 +562,17 @@ private fun AiPage() {
                     )
                 }
                 if (provider != "openai") {
+                    TextButton(
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                    ) { Text(tr("Get a free Gemini API key")) }
                     Spacer(Modifier.padding(top = 8.dp))
                     Text(tr("Gemini model"), fontWeight = FontWeight.SemiBold)
                     ChoiceGroup(
