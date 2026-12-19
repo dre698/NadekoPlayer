@@ -2,6 +2,8 @@
 
 package com.dre698.yuki.player.ui
 
+import androidx.compose.runtime.withFrameNanos
+import com.dre698.yuki.player.ui.screens.MorphSpots
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -305,14 +307,22 @@ private fun MainContent() {
     val backAnim = remember { Animatable(0f) }
     var containerH by remember { mutableFloatStateOf(1f) }
     val sheetVisible by remember { derivedStateOf { expansion.value > 0.001f } }
+    // The full player is composed a couple of frames before it opens, so the first frames of the morph are not spent building it.
+    var warm by remember { mutableStateOf(false) }
     fun setExpanded(target: Boolean, velocity: Float = 0f) {
         expanded = target
         scope.launch {
+            if (target && !sheetVisible) {
+                warm = true
+                withFrameNanos { }
+                withFrameNanos { }
+            }
             expansion.animateTo(
                 if (target) 1f else 0f,
-                spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                spring(dampingRatio = 1f, stiffness = 450f),
                 initialVelocity = velocity,
             )
+            if (!target) warm = false
         }
     }
     val sheetDrag = rememberDraggableState { delta ->
@@ -321,6 +331,7 @@ private fun MainContent() {
     val sheetDragModifier = Modifier.draggable(
         state = sheetDrag,
         orientation = Orientation.Vertical,
+        onDragStarted = { warm = true },
         onDragStopped = { v ->
             val f = -v / containerH
             val target = when {
@@ -334,6 +345,7 @@ private fun MainContent() {
     // The open player has its own drag: pulling up past fully expanded drags the queue sheet in under the finger.
     val queue = remember { QueueSheetState(scope) }
     // Where the mini player and its cover sit, and where the full player's cover will land: the morph runs between them.
+    val spots = remember { MorphSpots() }
     var miniRect by remember { mutableStateOf(Rect.Zero) }
     var miniArt by remember { mutableStateOf(Rect.Zero) }
     var fullBox by remember { mutableStateOf(Rect.Zero) }
@@ -666,12 +678,13 @@ private fun MainContent() {
                     onExpand = { setExpanded(true) },
                     compact = compactBars,
                     onArtBounds = { miniArt = it },
+                    spots = spots,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 2.dp)
                         .widthIn(max = 400.dp)
                         .onGloballyPositioned { miniRect = it.boundsInRoot() }
-                        .graphicsLayer { alpha = (1f - expansion.value * 3f).coerceIn(0f, 1f) }
+                        .graphicsLayer { alpha = (1f - expansion.value * 4f).coerceIn(0f, 1f) }
                         .then(sheetDragModifier),
                 )
             }
@@ -692,7 +705,7 @@ private fun MainContent() {
                 .graphicsLayer { translationY = expansion.value * (navInset.toPx() + 100.dp.toPx()) },
         )
 
-        if (sheetVisible && current != null) {
+        if ((sheetVisible || warm) && current != null) {
             AlbumTheme(current) {
                 FullPlayer(
                     onCollapse = { setExpanded(false) },
@@ -712,6 +725,7 @@ private fun MainContent() {
                     expansion = { expansion.value },
                     hideArt = { expansion.value < 0.999f && !miniArt.isEmpty && !fullBox.isEmpty },
                     onArtBox = { fullBox = it },
+                    spots = spots,
                     modifier = Modifier
                         .graphicsLayer {
                             val f = expansion.value
@@ -729,11 +743,13 @@ private fun MainContent() {
                             val r0 = if (m.isEmpty) w else m.right
                             val b0 = if (m.isEmpty) h else m.bottom
                             val miniCorner = (if (compactBars) 28.dp else 32.dp).toPx()
-                            shape = RevealShape(
+                            // At 0 it is only being warmed up: nothing is drawn and nothing takes touches.
+                            shape = if (f <= 0.001f) RevealShape(0f, 0f, 0f, 0f, 0f, 0f) else RevealShape(
                                 mix(l0, 0f, f), mix(t0, 0f, f), mix(r0, w, f), mix(b0, h, f),
                                 top = (mix(miniCorner, 0f, f) + b * 32.dp.toPx()).coerceAtLeast(0f),
                                 bottom = b * 32.dp.toPx(),
                             )
+                            alpha = if (f <= 0.001f) 0f else 1f
                             clip = true
                         }
                         .then(playerDragModifier),

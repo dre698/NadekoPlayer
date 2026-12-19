@@ -190,7 +190,7 @@ import com.dre698.yuki.player.i18n.tr
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, onArtBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
+fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, onArtBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}, spots: MorphSpots = remember { MorphSpots() }) {
     val controller = LocalContext.current.yuki.controller
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
     val position by controller.positionMs.collectAsStateWithLifecycle()
@@ -231,23 +231,24 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
                 SongArt(song, Modifier.size(unit).onGloballyPositioned { onArtBounds(it.boundsInRoot()) }, RoundedCornerShape(if (playing) unit / 2 else if (compact) 14.dp else 16.dp))
                 Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
                 Column(Modifier.weight(1f)) {
-                    MarqueeText(song.title, fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
-                    MarqueeText(song.artists.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
+                    MarqueeText(song.title, modifier = Modifier.morphSpot(spots.mini, MorphPart.Title), fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
+                    MarqueeText(song.artists.joinToString(", "), modifier = Modifier.morphSpot(spots.mini, MorphPart.Artist), style = MaterialTheme.typography.bodySmall, color = scheme.onSecondaryContainer.copy(alpha = 0.75f))
                 }
                 MorphIconButton(
                     onClick = controller::togglePlay,
                     container = scheme.primary,
                     content = scheme.onPrimary,
+                    modifier = Modifier.morphSpot(spots.mini, MorphPart.Play),
                     width = unit,
                     height = unit,
                     restCorner = if (playing) (if (compact) 12.dp else 14.dp) else unit / 2,
                 ) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
                 Spacer(Modifier.width(if (compact) 2.dp else 6.dp))
-                IconButton(shapes = IconButtonDefaults.shapes(), onClick = controller::next) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
+                IconButton(shapes = IconButtonDefaults.shapes(), onClick = controller::next, modifier = Modifier.morphSpot(spots.mini, MorphPart.Next)) { Icon(Icons.Rounded.SkipNext, tr("Next"), tint = scheme.onSecondaryContainer) }
             }
             LinearWavyProgressIndicator(
                 progress = { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 6.dp else 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (compact) 6.dp else 8.dp).morphSpot(spots.mini, MorphPart.Seek),
                 color = scheme.primary,
                 trackColor = scheme.onSecondaryContainer.copy(alpha = 0.15f),
             )
@@ -267,6 +268,7 @@ fun FullPlayer(
     /** True while the cover is flying in from the mini player, so the real one waits. */
     hideArt: () -> Boolean = { false },
     onArtBox: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    spots: MorphSpots = remember { MorphSpots() },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -373,7 +375,11 @@ fun FullPlayer(
                 }
             }
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((expansion() - 0.12f) / 0.4f).coerceIn(0f, 1f) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = ((expansion() - 0.03f) / 0.22f).coerceIn(0f, 1f)
+            // Fades each piece in place instead of through an offscreen copy of the whole player.
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+        }) {
         CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer, LocalLyricsThrottle provides showLyricsMenu) {
         rememberTransition(lyricsPage, label = "lyricsSlide").AnimatedContent(
             modifier = Modifier.fillMaxSize(),
@@ -514,12 +520,20 @@ fun FullPlayer(
                     SongSwitcher(song, Modifier.weight(1f).padding(end = 12.dp)) { shown ->
                         val names = shown?.artists.orEmpty()
                         Column(Modifier.fillMaxWidth()) {
-                            MarqueeText(shown?.title.orEmpty(), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+                            MarqueeText(
+                                shown?.title.orEmpty(),
+                                modifier = Modifier.morphSpot(spots.full, MorphPart.Title).morphFromMini(spots, MorphPart.Title, MorphMode.Text, expansion),
+                                fontSize = 28.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                             MarqueeText(
                                 names.joinToString(", "),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                                 modifier = Modifier
+                                    .morphSpot(spots.full, MorphPart.Artist)
+                                    .morphFromMini(spots, MorphPart.Artist, MorphMode.Text, expansion)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         if (names.size > 1) showArtists = true
@@ -539,7 +553,9 @@ fun FullPlayer(
                 } else {
                     Spacer(Modifier.height(8.dp))
                 }
-                SeekSection(song)
+                Box(Modifier.morphSpot(spots.full, MorphPart.Seek).morphFromMini(spots, MorphPart.Seek, MorphMode.Bar, expansion)) {
+                    SeekSection(song)
+                }
 
                 Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f), height = 88.dp) {
@@ -549,13 +565,13 @@ fun FullPlayer(
                         onClick = controller::togglePlay,
                         container = scheme.tertiary,
                         content = scheme.onTertiary,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Play).morphFromMini(spots, MorphPart.Play, MorphMode.Button, expansion),
                         height = 88.dp,
                         restCorner = if (playingState) 28.dp else 44.dp,
                     ) {
                         Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(40.dp))
                     }
-                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f), height = 88.dp) {
+                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Next).morphFromMini(spots, MorphPart.Next, MorphMode.Button, expansion), height = 88.dp) {
                         Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(32.dp))
                     }
                 }
