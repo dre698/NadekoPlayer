@@ -2,6 +2,9 @@
 
 package com.dre698.yuki.player.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -187,7 +190,7 @@ import com.dre698.yuki.player.i18n.tr
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, onArtBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
     val controller = LocalContext.current.yuki.controller
     val playing by controller.isPlaying.collectAsStateWithLifecycle()
     val position by controller.positionMs.collectAsStateWithLifecycle()
@@ -225,7 +228,7 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
         Column {
             val unit = if (compact) 40.dp else 48.dp
             Row(Modifier.padding(if (compact) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SongArt(song, Modifier.size(unit), RoundedCornerShape(if (playing) unit / 2 else if (compact) 14.dp else 16.dp))
+                SongArt(song, Modifier.size(unit).onGloballyPositioned { onArtBounds(it.boundsInRoot()) }, RoundedCornerShape(if (playing) unit / 2 else if (compact) 14.dp else 16.dp))
                 Spacer(Modifier.width(if (compact) 10.dp else 12.dp))
                 Column(Modifier.weight(1f)) {
                     MarqueeText(song.title, fontWeight = FontWeight.SemiBold, style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, color = scheme.onSecondaryContainer)
@@ -259,6 +262,11 @@ fun FullPlayer(
     onOpenArtist: (String) -> Unit,
     queue: QueueSheetState,
     onLyricsOpenChange: (Boolean) -> Unit = {},
+    /** How far the player is open, 0..1; drives the morph from the mini player. */
+    expansion: () -> Float = { 1f },
+    /** True while the cover is flying in from the mini player, so the real one waits. */
+    hideArt: () -> Boolean = { false },
+    onArtBox: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -343,7 +351,10 @@ fun FullPlayer(
     Box(
         modifier
             .fillMaxSize()
-            .background(scheme.primaryContainer)
+            // Starts in the mini player's colour and settles into the player's own while it opens.
+            .drawBehind {
+                drawRect(androidx.compose.ui.graphics.lerp(scheme.secondaryContainer, scheme.primaryContainer, (expansion() / 0.6f).coerceIn(0f, 1f)))
+            }
             // Swallow touches so the library underneath cannot be tapped through the player.
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
@@ -362,6 +373,7 @@ fun FullPlayer(
                 }
             }
     ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((expansion() - 0.12f) / 0.4f).coerceIn(0f, 1f) }) {
         CompositionLocalProvider(LocalContentColor provides scheme.onPrimaryContainer, LocalLyricsThrottle provides showLyricsMenu) {
         rememberTransition(lyricsPage, label = "lyricsSlide").AnimatedContent(
             modifier = Modifier.fillMaxSize(),
@@ -486,10 +498,15 @@ fun FullPlayer(
                     }
                 }
 
-                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp).onGloballyPositioned { onArtBox(it.boundsInRoot()) },
+                    contentAlignment = Alignment.Center,
+                ) {
                     val s = song
                     if (s != null) {
-                        ArtCarousel(s, artCorner, artScale)
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (hideArt()) 0f else 1f }) {
+                            ArtCarousel(s, artCorner, artScale)
+                        }
                     }
                 }
 
@@ -597,6 +614,7 @@ fun FullPlayer(
             FilledIconButton(onClick = { immersive = false; touchTick++ }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowUp, tr("Show controls"))
             }
+        }
         }
     }
 

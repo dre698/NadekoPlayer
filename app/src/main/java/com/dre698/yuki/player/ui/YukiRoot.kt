@@ -2,6 +2,20 @@
 
 package com.dre698.yuki.player.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.dre698.yuki.player.ui.screens.SongArt
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import com.dre698.yuki.player.ui.screens.QueueSheetState
@@ -319,6 +333,11 @@ private fun MainContent() {
     )
     // The open player has its own drag: pulling up past fully expanded drags the queue sheet in under the finger.
     val queue = remember { QueueSheetState(scope) }
+    // Where the mini player and its cover sit, and where the full player's cover will land: the morph runs between them.
+    var miniRect by remember { mutableStateOf(Rect.Zero) }
+    var miniArt by remember { mutableStateOf(Rect.Zero) }
+    var fullBox by remember { mutableStateOf(Rect.Zero) }
+    val playingNow by app.controller.isPlaying.collectAsStateWithLifecycle()
     SideEffect { if (queue.heightPx <= 0f) queue.heightPx = containerH }
     LaunchedEffect(Unit) { snapshotFlow { expansion.value >= 0.999f }.collect { queue.armed = it } }
     LaunchedEffect(sheetVisible) { if (!sheetVisible) queue.reset() }
@@ -646,11 +665,13 @@ private fun MainContent() {
                     s,
                     onExpand = { setExpanded(true) },
                     compact = compactBars,
+                    onArtBounds = { miniArt = it },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(start = 12.dp, end = 12.dp, bottom = barBlock + 2.dp)
                         .widthIn(max = 400.dp)
-                        .graphicsLayer { alpha = (1f - expansion.value * 2f).coerceIn(0f, 1f) }
+                        .onGloballyPositioned { miniRect = it.boundsInRoot() }
+                        .graphicsLayer { alpha = (1f - expansion.value * 3f).coerceIn(0f, 1f) }
                         .then(sheetDragModifier),
                 )
             }
@@ -688,19 +709,68 @@ private fun MainContent() {
                             detail = Detail.OfArtist(name)
                         }
                     },
+                    expansion = { expansion.value },
+                    hideArt = { expansion.value < 0.999f && !miniArt.isEmpty && !fullBox.isEmpty },
+                    onArtBox = { fullBox = it },
                     modifier = Modifier
                         .graphicsLayer {
                             val f = expansion.value
                             val b = backAnim.value
-                            val s = 1f - 0.1f * b
-                            translationY = (1f - f) * size.height + b * 24.dp.toPx()
-                            scaleX = s
-                            scaleY = s
-                            val corner = (1f - f).coerceIn(0f, 1f) * 40.dp.toPx() + b * 32.dp.toPx()
-                            shape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = b * 32.dp.toPx(), bottomStart = b * 32.dp.toPx())
+                            val sc = 1f - 0.1f * b
+                            translationY = b * 24.dp.toPx()
+                            scaleX = sc
+                            scaleY = sc
+                            // The player is laid out full size and only revealed through a rectangle that grows from the mini player.
+                            val m = miniRect
+                            val w = size.width
+                            val h = size.height
+                            val l0 = if (m.isEmpty) 0f else m.left
+                            val t0 = if (m.isEmpty) h else m.top
+                            val r0 = if (m.isEmpty) w else m.right
+                            val b0 = if (m.isEmpty) h else m.bottom
+                            val miniCorner = (if (compactBars) 28.dp else 32.dp).toPx()
+                            shape = RevealShape(
+                                mix(l0, 0f, f), mix(t0, 0f, f), mix(r0, w, f), mix(b0, h, f),
+                                top = (mix(miniCorner, 0f, f) + b * 32.dp.toPx()).coerceAtLeast(0f),
+                                bottom = b * 32.dp.toPx(),
+                            )
                             clip = true
                         }
                         .then(playerDragModifier),
+                )
+            }
+        }
+        // The cover flies from the mini player to its place in the full player and back, instead of fading twice.
+        if (current != null && sheetVisible && !miniArt.isEmpty && !fullBox.isEmpty) {
+            val d = LocalDensity.current
+            val artScale = if (playingNow) 1f else 0.94f
+            val side = minOf(fullBox.width, fullBox.height) * artScale
+            val fullLeft = fullBox.center.x - side / 2f
+            val fullTop = fullBox.center.y - side / 2f
+            val miniSide = miniArt.width
+            val miniR = if (playingNow) miniSide / 2f else with(d) { (if (compactBars) 14.dp else 16.dp).toPx() }
+            val fullR = with(d) { (if (playingNow) 28.dp else 20.dp).toPx() }
+            AlbumTheme(current) {
+                SongArt(
+                    current,
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .size(with(d) { side.toDp() })
+                        .graphicsLayer {
+                            val f = expansion.value
+                            val k = mix(miniSide / side, 1f, f)
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            translationX = mix(miniArt.left, fullLeft, f)
+                            translationY = mix(miniArt.top, fullTop, f)
+                            scaleX = k
+                            scaleY = k
+                            // The corner is set before scaling, so it is divided by the scale to land on the right size.
+                            shape = RoundedCornerShape(mix(miniR, fullR, f.coerceIn(0f, 1f)) / k)
+                            clip = true
+                            alpha = if (f >= 0.999f) 0f else 1f
+                        },
+                    RectangleShape,
+                    px = 800,
                 )
             }
         }
@@ -796,4 +866,19 @@ private fun MainContent() {
         }
     }
 
+}
+
+private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+/** A rounded rectangle at any position inside the layer; the morph uses it to reveal the player from the mini player's bounds. */
+private class RevealShape(
+    private val l: Float,
+    private val t: Float,
+    private val r: Float,
+    private val b: Float,
+    private val top: Float,
+    private val bottom: Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rounded(RoundRect(l, t, r, b, CornerRadius(top), CornerRadius(top), CornerRadius(bottom), CornerRadius(bottom)))
 }
