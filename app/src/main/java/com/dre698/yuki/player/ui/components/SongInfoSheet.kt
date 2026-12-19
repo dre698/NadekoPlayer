@@ -105,6 +105,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +128,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -210,7 +213,7 @@ private fun applyTone(context: Context, song: Song, target: ToneTarget): String?
 
 /** Grows a little while pressed and returns 0..1, held for a moment after release so a tap is visible. */
 @Composable
-private fun rememberPress(source: MutableInteractionSource): Float {
+internal fun rememberPress(source: MutableInteractionSource): Float {
     val pressed by source.collectIsPressedAsState()
     var held by remember { mutableStateOf(false) }
     LaunchedEffect(pressed) {
@@ -358,6 +361,10 @@ fun SongInfoSheet(
     val pager = rememberPagerState(pageCount = { 2 })
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val maxPagerHeight = (screenHeight * 0.85f - 200f).coerceAtLeast(280f).dp
+    // The tab bar floats over the bottom of the page, so the page ends with room for its real height (it includes the nav bar inset) plus a gap.
+    val density = LocalDensity.current
+    var tabBarHeightPx by remember { mutableIntStateOf(0) }
+    val tabBarSpace = with(density) { tabBarHeightPx.toDp() }.coerceAtLeast(80.dp) + 12.dp
 
     // A window of its own, like the other overlays, so it never depends on where it is called from.
     Dialog(
@@ -494,7 +501,7 @@ fun SongInfoSheet(
                                             Text(tr("Set as sound"), fontFamily = GoogleSansRounded, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
-                                    Spacer(Modifier.height(80.dp))
+                                    Spacer(Modifier.height(tabBarSpace))
                                 } else {
                                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         lines.forEach { line ->
@@ -505,7 +512,7 @@ fun SongInfoSheet(
                                             }
                                         }
                                     }
-                                    Spacer(Modifier.height(80.dp))
+                                    Spacer(Modifier.height(tabBarSpace))
                                 }
                             }
                         }
@@ -518,6 +525,7 @@ fun SongInfoSheet(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { tabBarHeightPx = it.height }
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .clip(CircleShape)
@@ -682,7 +690,7 @@ private fun TopActions(favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> 
 
 /** A pill button that takes part in a row where the pressed one grows. */
 @Composable
-private fun PillButton(
+internal fun PillButton(
     modifier: Modifier,
     container: Color,
     content: Color,
