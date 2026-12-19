@@ -361,10 +361,11 @@ fun SongInfoSheet(
     val pager = rememberPagerState(pageCount = { 2 })
     val screenHeight = LocalConfiguration.current.screenHeightDp
     val maxPagerHeight = (screenHeight * 0.85f - 200f).coerceAtLeast(280f).dp
-    // The tab bar floats over the bottom of the page, so the page ends with room for its real height (it includes the nav bar inset) plus a gap.
+    // The tab bar floats over the bottom of the page. Its measured height has 8dp of padding above the pill and the page
+    // already puts 10dp between its last button and this spacer, so 2dp less than the height leaves a 16dp gap.
     val density = LocalDensity.current
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
-    val tabBarSpace = with(density) { tabBarHeightPx.toDp() }.coerceAtLeast(80.dp) + 12.dp
+    val tabBarSpace = if (tabBarHeightPx == 0) 96.dp else with(density) { tabBarHeightPx.toDp() } - 2.dp
 
     // A window of its own, like the other overlays, so it never depends on where it is called from.
     Dialog(
@@ -626,7 +627,13 @@ private fun InfoItem(line: InfoLine, shape: Shape, onCopy: () -> Unit) {
 
 /** Play (wide), favorite and share; the one being pressed grows at the expense of the others. */
 @Composable
-private fun TopActions(favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> Unit, onShare: () -> Unit) {
+internal fun TopActions(
+    favorite: Boolean,
+    onPlay: () -> Unit,
+    onFavorite: () -> Unit,
+    onShare: () -> Unit,
+    playLabel: String = tr("Play"),
+) {
     val scheme = MaterialTheme.colorScheme
     val playSource = remember { MutableInteractionSource() }
     val favSource = remember { MutableInteractionSource() }
@@ -655,10 +662,10 @@ private fun TopActions(favorite: Boolean, onPlay: () -> Unit, onFavorite: () -> 
             shape = RoundedCornerShape(26.dp),
             interactionSource = playSource,
         ) {
-            Icon(Icons.Rounded.PlayArrow, tr("Play"))
+            Icon(Icons.Rounded.PlayArrow, playLabel)
             Spacer(Modifier.width(6.dp))
             Text(
-                tr("Play"),
+                playLabel,
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = GoogleSansRounded),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -714,7 +721,7 @@ internal fun PillButton(
 }
 
 @Composable
-private fun QueueActions(onQueue: () -> Unit, onNext: () -> Unit) {
+internal fun QueueActions(onQueue: () -> Unit, onNext: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val queueSource = remember { MutableInteractionSource() }
     val nextSource = remember { MutableInteractionSource() }
@@ -735,7 +742,12 @@ private fun QueueActions(onQueue: () -> Unit, onNext: () -> Unit) {
 }
 
 @Composable
-private fun LibraryActionsRow(showDelete: Boolean, onPlaylist: () -> Unit, onDelete: () -> Unit) {
+internal fun LibraryActionsRow(
+    showDelete: Boolean,
+    onPlaylist: () -> Unit,
+    onDelete: () -> Unit,
+    deleteLabel: String = tr("Delete"),
+) {
     val scheme = MaterialTheme.colorScheme
     val playlistSource = remember { MutableInteractionSource() }
     val deleteSource = remember { MutableInteractionSource() }
@@ -751,7 +763,7 @@ private fun LibraryActionsRow(showDelete: Boolean, onPlaylist: () -> Unit, onDel
             PillButton(
                 Modifier.weight((0.5f + 0.08f * delete - 0.08f * playlist).coerceAtLeast(0.1f)),
                 scheme.errorContainer, scheme.onErrorContainer,
-                Icons.Rounded.DeleteForever, tr("Delete"), deleteSource, onDelete,
+                Icons.Rounded.DeleteForever, deleteLabel, deleteSource, onDelete,
             )
         }
     }

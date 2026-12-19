@@ -416,6 +416,7 @@ private fun MainContent() {
             onPlayNextAll = { app.controller.playNextAll(it) },
             onEnqueueAll = { app.controller.enqueueAll(it) },
             onAddAllToPlaylist = { addBatch = it },
+            onSongsDeleted = { scope.launch { app.repo.refresh() } },
             onEditTags = { tagTarget = it },
             onSongInfo = { song, remove -> infoTarget = InfoTarget(song, remove) },
             onDownload = { app.downloads.enqueue(it) },

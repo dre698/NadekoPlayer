@@ -20,3 +20,17 @@ fun shareSong(context: Context, song: Song) {
     if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(chooser) }
 }
+
+/** Shares several songs on the device at once, as the audio files themselves. */
+fun shareSongs(context: Context, songs: List<Song>) {
+    val local = songs.filter { it.videoId == null }
+    if (local.size == 1) return shareSong(context, local.first())
+    if (local.isEmpty()) return
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+    send.type = "audio/*"
+    send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(local.map { it.uri }))
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val chooser = Intent.createChooser(send, null)
+    if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(chooser) }
+}

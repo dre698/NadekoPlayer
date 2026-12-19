@@ -20,7 +20,17 @@ import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.platform.LocalContext
-import com.dre698.yuki.player.ui.components.SelectionBar
+import com.dre698.yuki.player.ui.components.MultiSelectionSheet
+import com.dre698.yuki.player.ui.components.SelectionActionRow
+import com.dre698.yuki.player.ui.components.SelectionCountPill
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.scale
 import com.dre698.yuki.player.ui.components.SongSelection
 import com.dre698.yuki.player.ui.components.rememberSongSelection
 import androidx.compose.runtime.LaunchedEffect
@@ -124,6 +134,8 @@ class LibraryActions(
     val onPlayNextAll: (List<Song>) -> Unit = {},
     val onEnqueueAll: (List<Song>) -> Unit = {},
     val onAddAllToPlaylist: (List<Song>) -> Unit = {},
+    /** Called after several songs were deleted from the device, so the library can reload. */
+    val onSongsDeleted: () -> Unit = {},
 )
 
 @Composable
@@ -207,24 +219,22 @@ fun SongRow(
     val scheme = MaterialTheme.colorScheme
     val selecting = selection?.active == true
     val selected = selection?.isSelected(song.id) == true
-    val tint = when {
-        selected -> scheme.onPrimaryContainer
-        isCurrent -> scheme.onSecondaryContainer
-        else -> scheme.onSurface
-    }
+    // Picked songs look like PixelPlayer's: a secondary container with a primary border, shrunk a little, and the cover covered by the number.
+    val pickProgress by animateFloatAsState(if (selected) 1f else 0f, tween(250), label = "pick")
+    val pickScale by animateFloatAsState(if (selected) 0.98f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "pick scale")
+    val baseContainer = if (isCurrent) scheme.secondaryContainer else scheme.surfaceContainer
+    val container by animateColorAsState(if (selected) scheme.secondaryContainer else baseContainer, tween(250), label = "container")
+    val tint by animateColorAsState(if (selected || isCurrent) scheme.onSecondaryContainer else scheme.onSurface, tween(250), label = "tint")
+    val rowShape = if (isCurrent) RoundedCornerShape(36.dp) else shape
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 1.dp)
+            .scale(pickScale)
             // The playing song breaks out of its group as a pill.
-            .clip(if (isCurrent) RoundedCornerShape(36.dp) else shape)
-            .background(
-                when {
-                    selected -> scheme.primaryContainer
-                    isCurrent -> scheme.secondaryContainer
-                    else -> scheme.surfaceContainer
-                },
-            )
+            .clip(rowShape)
+            .background(container)
+            .then(if (pickProgress > 0.001f) Modifier.border(2.5.dp * pickProgress, scheme.primary.copy(alpha = pickProgress), rowShape) else Modifier)
             .combinedClickable(
                 onClick = { if (selecting && selection != null) selection.toggle(song.id) else onClick() },
                 onLongClick = selection?.let { s -> { s.toggle(song.id) } },
@@ -236,13 +246,18 @@ fun SongRow(
             val artShape = RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp)
             Box(contentAlignment = Alignment.Center) {
                 SongArt(song, Modifier.size(52.dp), artShape)
-                if (selected) {
+                if (pickProgress > 0.001f) {
                     // The number is the place of the song in the order it was picked.
                     Box(
-                        Modifier.size(52.dp).clip(artShape).background(scheme.primary.copy(alpha = 0.85f)),
+                        Modifier.size(52.dp).clip(artShape).background(scheme.primary.copy(alpha = 0.7f * pickProgress)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("${selection?.position(song.id) ?: 0}", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${selection?.position(song.id) ?: 0}",
+                            color = scheme.onPrimary.copy(alpha = pickProgress),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -346,27 +361,17 @@ fun SongsTab(
     }
     val selectBack = rememberBackProgress(selection.active && !LocalBackBlocked.current) { selection.clear() }
     val searchBack = rememberBackProgress(searching && !selection.active && !LocalBackBlocked.current) { closeSearch() }
-    /** The picked songs in the order they were picked; the picking ends with them. */
-    fun takeSelected(): List<Song> = selection.songs(songs).also { selection.clear() }
+    // The songs the sheet works on, fixed when it opens.
+    var showPicked by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<List<Song>>(emptyList()) }
+    val finishPicking = { showPicked = false; selection.clear() }
     Column(Modifier.fillMaxSize()) {
         Column {
             if (selection.active) {
-                SelectionBar(
-                    count = selection.count,
-                    onClose = { selection.clear() },
+                SelectionActionRow(
                     onSelectAll = { selection.selectAll(filtered) },
-                    onPlay = { val picked = takeSelected(); if (picked.isNotEmpty()) actions.onPlay(picked, 0) },
-                    onPlayNext = {
-                        val picked = takeSelected()
-                        actions.onPlayNextAll(picked)
-                        Toast.makeText(context, "${tr("Playing next")} (${picked.size})", Toast.LENGTH_SHORT).show()
-                    },
-                    onEnqueue = {
-                        val picked = takeSelected()
-                        actions.onEnqueueAll(picked)
-                        Toast.makeText(context, "${tr("Added to queue")} (${picked.size})", Toast.LENGTH_SHORT).show()
-                    },
-                    onAddToPlaylist = { val picked = takeSelected(); if (picked.isNotEmpty()) actions.onAddAllToPlaylist(picked) },
+                    onDeselect = { selection.clear() },
+                    onOptions = { picked = selection.songs(songs); showPicked = true },
                     modifier = Modifier.predictiveShrink(selectBack),
                 )
             } else if (searching) {
@@ -454,16 +459,37 @@ fun SongsTab(
             }
             if (!compact && !selection.active) Spacer(Modifier.height(12.dp))
         }
-        SongList(
-            songs = filtered,
-            currentId = currentId,
-            isPlaying = isPlaying,
-            actions = actions,
-            bottomPadding = bottomPadding,
-            modifier = Modifier.weight(1f),
-            listModifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
-            label = Sorts.songLabeler(sort.key),
-            selection = selection,
+        Box(Modifier.weight(1f)) {
+            SongList(
+                songs = filtered,
+                currentId = currentId,
+                isPlaying = isPlaying,
+                actions = actions,
+                bottomPadding = bottomPadding,
+                modifier = Modifier.fillMaxSize(),
+                listModifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
+                label = Sorts.songLabeler(sort.key),
+                selection = selection,
+            )
+            SelectionCountPill(selection.count, Modifier.align(Alignment.TopCenter))
+        }
+    }
+    if (showPicked) {
+        MultiSelectionSheet(
+            songs = picked,
+            onDismiss = { showPicked = false },
+            onDone = finishPicking,
+            onPlayAll = { if (picked.isNotEmpty()) actions.onPlay(picked, 0) },
+            onEnqueueAll = {
+                actions.onEnqueueAll(picked)
+                Toast.makeText(context, "${tr("Added to queue")} (${picked.size})", Toast.LENGTH_SHORT).show()
+            },
+            onPlayNextAll = {
+                actions.onPlayNextAll(picked)
+                Toast.makeText(context, "${tr("Playing next")} (${picked.size})", Toast.LENGTH_SHORT).show()
+            },
+            onAddAllToPlaylist = { actions.onAddAllToPlaylist(picked) },
+            onDeleted = actions.onSongsDeleted,
         )
     }
 }

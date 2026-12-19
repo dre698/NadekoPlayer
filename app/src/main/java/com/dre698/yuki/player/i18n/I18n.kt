@@ -549,6 +549,13 @@ object I18n {
         "Select all" to "Pilih semua",
         "Playing next" to "Diputar berikutnya",
         "Added to queue" to "Ditambahkan ke antrean",
+        "Deselect" to "Batal pilih",
+        "Song" to "Lagu",
+        "Delete all" to "Hapus semua",
+        "Delete songs?" to "Hapus lagu?",
+        "This removes the files from your device." to "File akan dihapus dari perangkat.",
+        "Couldn't delete these songs" to "Gagal menghapus lagu-lagu ini",
+        "More options" to "Opsi lainnya",
     )
 }
 
