@@ -481,7 +481,7 @@ fun FullPlayer(
             }
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).morphSlide(expansion, 0.3f, 0.7f, dy = (-160).dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).morphSlide(expansion, 0.78f, 1f, dy = (-100).dp), verticalAlignment = Alignment.CenterVertically) {
                     MorphIconButton(onClick = onCollapse, container = scheme.onPrimary, content = scheme.primary, width = 48.dp, height = 48.dp) {
                         Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"))
                     }
@@ -570,11 +570,11 @@ fun FullPlayer(
                         .morphSpot(spots.full, MorphPart.Seek)
                         .morphFromMini(spots, MorphPart.Seek, MorphMode.Bar, expansion, inset = 8.dp)
                         .morphTint(scheme.primary, expansion),
-                    labelsModifier = Modifier.morphEnter(expansion, 0.6f, 0.9f, dy = 8.dp),
+                    labelsModifier = Modifier.morphSpot(spots.full, MorphPart.Labels).morphTrail(spots, MorphPart.Labels, MorphPart.Seek, expansion, 0.3f, 0.9f),
                 )
 
                 Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Prev).morphEmerge(spots, MorphPart.Prev, MorphPart.Play, expansion, 0.4f, 0.8f), height = 88.dp) {
+                    MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Prev).morphEmerge(spots, MorphPart.Prev, MorphPart.Play, expansion, 0.15f, 0.95f), height = 88.dp) {
                         Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(32.dp))
                     }
                     MorphIconButton(

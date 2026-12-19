@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The pieces the mini player and the full player share; each one travels from its mini spot to its full spot while the player opens. */
-enum class MorphPart { Title, Artist, Seek, Play, Next, Prev, Preview }
+enum class MorphPart { Title, Artist, Seek, Play, Next, Prev, Preview, Labels }
 
 /** How a piece is resized on the way: text and buttons keep their proportions, the seek bar stretches. */
 enum class MorphMode { Text, Button, Bar, Move }
@@ -172,4 +172,14 @@ internal fun Modifier.morphGap(spots: MorphSpots, part: MorphPart, above: MorphP
         val a = spots.mini[above]
         val b = spots.mini[below]
         if (own != null && a != null && b != null) translationY = ((a.bottom + b.top) / 2f - own.center.y) * (1f - f)
+    }
+
+/** Slides out from under a mini player piece ([anchor]) and follows it while it moves, fading in between [from] and [to]. */
+internal fun Modifier.morphTrail(spots: MorphSpots, part: MorphPart, anchor: MorphPart, progress: () -> Float, from: Float, to: Float): Modifier =
+    graphicsLayer {
+        val f = progress().coerceIn(0f, 1f)
+        alpha = smooth(((f - from) / (to - from)).coerceIn(0f, 1f))
+        val own = spots.full[part]
+        val a = spots.mini[anchor]
+        if (own != null && a != null) translationY = (a.bottom - own.center.y) * (1f - f)
     }
