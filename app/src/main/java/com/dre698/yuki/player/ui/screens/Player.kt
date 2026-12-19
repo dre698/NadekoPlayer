@@ -20,6 +20,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import com.dre698.yuki.player.ui.components.MarqueeText
 import com.dre698.yuki.player.ui.components.PredictiveSeekBack
@@ -35,7 +36,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.util.lerp
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.IntOffset
@@ -267,6 +274,10 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
+/** How long the player and the lyrics page take to morph into each other, and how it eases (slow start, long soft landing). */
+private const val LYRICS_MORPH_MS = 600
+private val LYRICS_MORPH_EASING = CubicBezierEasing(0.4f, 0f, 0.1f, 1f)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullPlayer(
@@ -280,6 +291,8 @@ fun FullPlayer(
     hideArt: () -> Boolean = { false },
     onArtBox: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     spots: MorphSpots = remember { MorphSpots() },
+    /** Tells the root where the lyrics page's cover is, and how far the page is open, so the flying cover can follow. */
+    lyricsMorph: LyricsMorph = remember { LyricsMorph() },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -316,8 +329,32 @@ fun FullPlayer(
     val lyricsPage = remember { SeekableTransitionState(showLyrics) }
     var draggingBack by remember { mutableStateOf(false) }
     LaunchedEffect(showLyrics) {
-        lyricsPage.animateTo(showLyrics)
+        // A tween instead of a spring: a spring is at its fastest right at the start, which made the pieces snap off; this one eases in, glides, and lands exactly on 1.
+        lyricsPage.animateTo(showLyrics, tween(LYRICS_MORPH_MS, easing = LYRICS_MORPH_EASING))
         draggingBack = false
+    }
+    // How far the lyrics page is open, 0..1: it follows the opening and closing spring and the back gesture alike.
+    val lyricsP: () -> Float = remember(lyricsPage) {
+        {
+            val cur = lyricsPage.currentState
+            val tgt = lyricsPage.targetState
+            when {
+                cur == tgt -> if (cur) 1f else 0f
+                tgt -> lyricsPage.fraction
+                else -> 1f - lyricsPage.fraction
+            }
+        }
+    }
+    SideEffect { lyricsMorph.source = lyricsP }
+    DisposableEffect(lyricsMorph) { onDispose { lyricsMorph.source = { 0f } } }
+    // The same pieces on both pages: where each sits on the player page (mini) and on the lyrics page (full).
+    val ls = remember { MorphSpots() }
+    val density = LocalDensity.current
+    val playRestCornerPx = with(density) { (if (playing) 28.dp else 44.dp).toPx() }
+    SideEffect {
+        ls.miniSp[MorphPart.Title] = 28f
+        ls.miniSp[MorphPart.Artist] = 16f
+        ls.miniCorner[MorphPart.Play] = playRestCornerPx
     }
     PredictiveSeekBack(
         state = lyricsPage,
@@ -392,13 +429,13 @@ fun FullPlayer(
         rememberTransition(lyricsPage, label = "lyricsSlide").AnimatedContent(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val slide = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+                // Nothing slides: the shared pieces fly between the pages and the others fade (see lyricsP). These only keep the page that is leaving alive until the spring is done.
+                val keep = spring<Float>(stiffness = Spring.StiffnessMediumLow)
                 if (targetState) {
-                    (slideInVertically(slide) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished)
+                    (scaleIn(initialScale = 1f, animationSpec = keep) togetherWith ExitTransition.KeepUntilTransitionsFinished)
                         .apply { targetContentZIndex = 1f }
                 } else {
-                    val out = if (draggingBack) tween<IntOffset>(300, easing = LinearEasing) else slide
-                    (EnterTransition.None togetherWith slideOutVertically(out) { it })
+                    (EnterTransition.None togetherWith scaleOut(targetScale = 1f, animationSpec = keep))
                         .apply { targetContentZIndex = -1f }
                 }
             },
@@ -413,7 +450,7 @@ fun FullPlayer(
             val skipThreshold = with(LocalDensity.current) { 80.dp.toPx() }
             val skipDrag = rememberDraggableState { d -> scope.launch { skipX.snapTo(skipX.value + d) } }
             Box(
-                Modifier.fillMaxSize().background(scheme.primaryContainer).draggable(
+                Modifier.fillMaxSize().draggable(
                     state = skipDrag,
                     orientation = Orientation.Horizontal,
                     onDragStopped = { v ->
@@ -434,7 +471,7 @@ fun FullPlayer(
                             .edgeFade({ topPx }, { bottomPx })
                             .padding(horizontal = 24.dp),
                     ) {
-                        LyricsBlock(s, playing, staticLyrics, lyricsScale, topPx, bottomPx, onChooseFile = { picker.launch(arrayOf("*/*")) })
+                        LyricsBlock(s, playing, staticLyrics, lyricsScale, topPx, bottomPx, ls, lyricsP, onChooseFile = { picker.launch(arrayOf("*/*")) })
                     }
                 }
                 Column(
@@ -449,10 +486,10 @@ fun FullPlayer(
                         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                     ) {
                         Column {
-                            if (s != null) NowPlayingPill(s, onClick = { showLyrics = false })
+                            if (s != null) NowPlayingPill(s, onClick = { showLyrics = false }, ls = ls, lm = lyricsMorph, progress = lyricsP, expansion = expansion)
                             Text(
                                 (lyricsUi as? LyricsUi.Ready)?.lyrics?.provider.orEmpty(),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).morphEnter(lyricsP, 0.5f, 1f),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                             )
@@ -476,13 +513,15 @@ fun FullPlayer(
                             onStatic = { staticLyrics = it },
                             onBack = { showLyrics = false },
                             onMore = { showLyricsMenu = true },
+                            ls = ls,
+                            progress = lyricsP,
                         )
                     }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).morphSlide(expansion, 0.78f, 1f, dy = (-100).dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).morphSlide(expansion, 0.78f, 1f, dy = (-100).dp).lyricsLeave(lyricsP, 0.35f, dy = (-48).dp), verticalAlignment = Alignment.CenterVertically) {
                     MorphIconButton(onClick = onCollapse, container = scheme.onPrimary, content = scheme.primary, width = 48.dp, height = 48.dp) {
                         Icon(Icons.Rounded.KeyboardArrowDown, tr("Collapse"))
                     }
@@ -518,7 +557,7 @@ fun FullPlayer(
                 ) {
                     val s = song
                     if (s != null) {
-                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (hideArt()) 0f else 1f }) {
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (hideArt() || lyricsP() > 0.001f) 0f else 1f }) {
                             ArtCarousel(s, artCorner, artScale)
                         }
                     }
@@ -532,8 +571,10 @@ fun FullPlayer(
                                 shown?.title.orEmpty(),
                                 modifier = Modifier
                                     .morphSpot(spots.full, MorphPart.Title)
+                                    .morphSpot(ls.mini, MorphPart.Title)
                                     .morphFromMini(spots, MorphPart.Title, MorphMode.Text, expansion, fullSp = 28f)
-                                    .morphTint(scheme.onSecondaryContainer, expansion),
+                                    .morphTint(scheme.onSecondaryContainer, expansion)
+                                    .lyricsHandover(lyricsP),
                                 fontSize = 28.sp,
                                 lineHeight = 34.sp,
                                 fontWeight = FontWeight.Bold,
@@ -544,8 +585,10 @@ fun FullPlayer(
                                 color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .morphSpot(spots.full, MorphPart.Artist)
+                                    .morphSpot(ls.mini, MorphPart.Artist)
                                     .morphFromMini(spots, MorphPart.Artist, MorphMode.Text, expansion, fullSp = MaterialTheme.typography.titleMedium.fontSize.value)
                                     .morphTint(scheme.onSecondaryContainer, expansion)
+                                    .lyricsHandover(lyricsP)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         if (names.size > 1) showArtists = true
@@ -556,7 +599,7 @@ fun FullPlayer(
                     }
                     // The preview line opens the lyrics; this button stays only as the way in when the preview is off.
                     if (!showPreview) {
-                        MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.35f, 1f, dx = 120.dp)) {
+                        MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.35f, 1f, dx = 120.dp).lyricsLeave(lyricsP, 0.3f)) {
                             Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
                         }
                     }
@@ -564,7 +607,7 @@ fun FullPlayer(
 
                 val previewSong = song
                 if (showPreview && previewSong != null) {
-                    LyricsPreview(previewSong, onClick = { showLyrics = true }, modifier = Modifier.padding(top = 4.dp).morphSpot(spots.full, MorphPart.Preview).morphGap(spots, MorphPart.Preview, MorphPart.Artist, MorphPart.Seek, expansion, 0.3f, 0.9f))
+                    LyricsPreview(previewSong, onClick = { showLyrics = true }, modifier = Modifier.padding(top = 4.dp).morphSpot(spots.full, MorphPart.Preview).morphSpot(ls.mini, MorphPart.Preview).morphGap(spots, MorphPart.Preview, MorphPart.Artist, MorphPart.Seek, expansion, 0.3f, 0.9f).lyricsHandover(lyricsP))
                 } else {
                     Spacer(Modifier.height(8.dp))
                 }
@@ -572,27 +615,29 @@ fun FullPlayer(
                     song,
                     barModifier = Modifier
                         .morphSpot(spots.full, MorphPart.Seek)
+                        .morphSpot(ls.mini, MorphPart.Seek)
                         .morphFromMini(spots, MorphPart.Seek, MorphMode.Bar, expansion, inset = 8.dp)
-                        .morphTint(scheme.primary, expansion),
-                    labelsModifier = Modifier.morphSpot(spots.full, MorphPart.Labels).morphTrail(spots, MorphPart.Labels, MorphPart.Seek, expansion, 0.3f, 0.9f),
+                        .morphTint(scheme.primary, expansion)
+                        .lyricsHandover(lyricsP),
+                    labelsModifier = Modifier.morphSpot(spots.full, MorphPart.Labels).morphTrail(spots, MorphPart.Labels, MorphPart.Seek, expansion, 0.3f, 0.9f).lyricsLeave(lyricsP, 0.25f),
                 )
 
                 Row(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Prev).morphEmerge(spots, MorphPart.Prev, MorphPart.Play, expansion, 0.15f, 0.95f), height = 88.dp) {
+                    MorphIconButton(onClick = controller::previous, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Prev).morphEmerge(spots, MorphPart.Prev, MorphPart.Play, expansion, 0.15f, 0.95f).lyricsLeave(lyricsP, 0.3f, scaleTo = 0.6f), height = 88.dp) {
                         Icon(Icons.Rounded.SkipPrevious, tr("Previous"), Modifier.size(32.dp))
                     }
                     MorphIconButton(
                         onClick = controller::togglePlay,
                         container = scheme.tertiary,
                         content = scheme.onTertiary,
-                        modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Play).morphFromMini(spots, MorphPart.Play, MorphMode.Move, expansion),
+                        modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Play).morphSpot(ls.mini, MorphPart.Play).morphFromMini(spots, MorphPart.Play, MorphMode.Move, expansion).lyricsHandover(lyricsP),
                         morph = morphButton(spots, MorphPart.Play, expansion, miniContainer = scheme.primary, miniContent = scheme.onPrimary, miniIconScale = 0.6f),
                         height = 88.dp,
                         restCorner = if (playingState) 28.dp else 44.dp,
                     ) {
                         Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(40.dp))
                     }
-                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Next).morphFromMini(spots, MorphPart.Next, MorphMode.Move, expansion), height = 88.dp, morph = morphButton(spots, MorphPart.Next, expansion, miniContainer = scheme.primary.copy(alpha = 0f), miniContent = scheme.onSecondaryContainer, miniIconScale = 0.75f)) {
+                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Next).morphFromMini(spots, MorphPart.Next, MorphMode.Move, expansion).lyricsLeave(lyricsP, 0.3f, scaleTo = 0.6f), height = 88.dp, morph = morphButton(spots, MorphPart.Next, expansion, miniContainer = scheme.primary.copy(alpha = 0f), miniContent = scheme.onSecondaryContainer, miniIconScale = 0.75f)) {
                         Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(32.dp))
                     }
                 }
@@ -602,6 +647,7 @@ fun FullPlayer(
                         .fillMaxWidth()
                         .padding(bottom = 16.dp)
                         .morphEnter(expansion, 0.7f, 1f, dy = 32.dp)
+                        .lyricsLeave(lyricsP, 0.35f, dy = 48.dp)
                         .clip(RoundedCornerShape(36.dp))
                         .background(scheme.onPrimary)
                         .padding(8.dp),
@@ -728,20 +774,62 @@ private fun RowScope.ToggleSegment(active: Boolean, onClick: () -> Unit, positio
 }
 
 @Composable
-private fun NowPlayingPill(song: Song, onClick: () -> Unit) {
+private fun NowPlayingPill(
+    song: Song,
+    onClick: () -> Unit,
+    ls: MorphSpots,
+    lm: LyricsMorph,
+    progress: () -> Float,
+    expansion: () -> Float,
+) {
     val scheme = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = RoundedCornerShape(40.dp), color = scheme.onPrimary, contentColor = scheme.onPrimaryContainer, modifier = Modifier.padding(top = 8.dp)) {
-        Row(Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            SongArt(song, Modifier.size(48.dp), RoundedCornerShape(24.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                MarqueeText(song.title, fontWeight = FontWeight.Bold)
-                MarqueeText(
-                    song.artists.joinToString(", "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
+    val bodyLarge = MaterialTheme.typography.bodyLarge
+    val bodySmall = MaterialTheme.typography.bodySmall
+    Row(
+        Modifier
+            .padding(top = 8.dp)
+            // Starts as a round plate behind the cover and grows sideways into the pill as the texts arrive.
+            .drawBehind {
+                val t = smooth(progress().coerceIn(0f, 1f))
+                val w = lerp(size.height, size.width, t)
+                drawRoundRect(
+                    color = scheme.onPrimary.copy(alpha = scheme.onPrimary.alpha * smooth((progress() / 0.4f).coerceIn(0f, 1f))),
+                    size = Size(w, size.height),
+                    cornerRadius = CornerRadius(size.height / 2f),
                 )
             }
+            .pointerInput(onClick) { detectTapGestures { onClick() } }
+            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The cover itself is the one that flew in from the player (drawn by the root); this one takes over when it lands.
+        SongArt(
+            song,
+            Modifier
+                .size(48.dp)
+                .onGloballyPositioned { lm.pillArt = it.boundsInRoot() }
+                .graphicsLayer { alpha = if (progress() >= 0.999f && expansion() >= 0.999f) 1f else 0f },
+            RoundedCornerShape(24.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            MarqueeText(
+                song.title,
+                modifier = Modifier
+                    .morphSpot(ls.full, MorphPart.Title)
+                    .morphFromMini(ls, MorphPart.Title, MorphMode.Text, progress, fullSp = bodyLarge.fontSize.value),
+                style = bodyLarge,
+                color = scheme.onPrimaryContainer,
+                fontWeight = FontWeight.Bold,
+            )
+            MarqueeText(
+                song.artists.joinToString(", "),
+                modifier = Modifier
+                    .morphSpot(ls.full, MorphPart.Artist)
+                    .morphFromMini(ls, MorphPart.Artist, MorphMode.Text, progress, fullSp = bodySmall.fontSize.value),
+                style = bodySmall,
+                color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
+            )
         }
     }
 }
@@ -754,6 +842,8 @@ private fun LyricsControls(
     onStatic: (Boolean) -> Unit,
     onBack: () -> Unit,
     onMore: () -> Unit,
+    ls: MorphSpots,
+    progress: () -> Float,
 ) {
     val controller = LocalContext.current.yuki.controller
     val position by controller.positionMs.collectAsStateWithLifecycle()
@@ -768,22 +858,35 @@ private fun LyricsControls(
                 width = 72.dp,
                 height = 72.dp,
                 restCorner = if (playing) 22.dp else 36.dp,
+                modifier = Modifier.morphSpot(ls.full, MorphPart.Play).morphFromMini(ls, MorphPart.Play, MorphMode.Move, progress),
+                morph = morphButton(ls, MorphPart.Play, progress, miniContainer = scheme.tertiary, miniContent = scheme.onTertiary, miniIconScale = 40f / 34f),
             ) {
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) tr("Pause") else tr("Play"), Modifier.size(34.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Surface(shape = RoundedCornerShape(36.dp), color = scheme.onPrimary, modifier = Modifier.weight(1f)) {
+            Box(Modifier.weight(1f)) {
+                // The plate fades in behind; the bar on top is the player's own bar, stretched in from full width.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = smooth(((progress() - 0.35f) / 0.65f).coerceIn(0f, 1f)) }
+                        .background(scheme.onPrimary, RoundedCornerShape(36.dp)),
+                )
                 WavySeekBar(
                     progress = if (duration > 0) position.toFloat() / duration else 0f,
                     isPlaying = playing,
                     onSeek = { f -> controller.seekTo((f * duration).toLong()) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .morphSpot(ls.full, MorphPart.Seek)
+                        .morphFromMini(ls, MorphPart.Seek, MorphMode.BarX, progress)
+                        .morphTint(scheme.onPrimaryContainer, progress),
                     color = scheme.primary,
                     trackColor = scheme.primary.copy(alpha = 0.3f),
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().morphEnter(progress, 0.3f, 1f, dy = 72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             MorphIconButton(onClick = onBack, container = scheme.onPrimary, content = scheme.primary, width = 52.dp, height = 52.dp) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"))
             }
@@ -919,6 +1022,8 @@ private fun LyricsBlock(
     textScale: Float,
     topInsetPx: Int,
     bottomInsetPx: Int,
+    ls: MorphSpots,
+    progress: () -> Float,
     onChooseFile: () -> Unit,
 ) {
     val app = LocalContext.current.yuki
@@ -946,7 +1051,13 @@ private fun LyricsBlock(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val sungLine = (ui as? LyricsUi.Ready)?.lyrics?.let { it.synced && !it.instrumental && !static } == true
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .morphSpot(ls.full, MorphPart.Preview)
+                .lyricsFromPreview(ls, progress, textScale * lyricsSize / 100f, sungLine),
+            contentAlignment = Alignment.Center,
+        ) {
             when (val state = ui) {
                 is LyricsUi.Ready -> LyricsPane(
                     lyrics = remember(state.lyrics, static) {
@@ -963,6 +1074,7 @@ private fun LyricsBlock(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     align = align,
                     textScale = textScale * lyricsSize / 100f,
+                    inactiveAlpha = { smooth(((progress() - 0.2f) / 0.7f).coerceIn(0f, 1f)) },
                 )
                 LyricsUi.Idle, LyricsUi.Loading -> Box(Modifier.fillMaxSize().then(barInsets), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 LyricsUi.NotFound, LyricsUi.Error -> Column(Modifier.fillMaxSize().then(barInsets), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

@@ -1,7 +1,10 @@
 package com.dre698.yuki.player.ui.screens
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -20,7 +23,7 @@ import androidx.compose.ui.unit.dp
 enum class MorphPart { Title, Artist, Seek, Play, Next, Prev, Preview, Labels }
 
 /** How a piece is resized on the way: text and buttons keep their proportions, the seek bar stretches. */
-enum class MorphMode { Text, Button, Bar, Move }
+enum class MorphMode { Text, Button, Bar, BarX, Move }
 
 /** Where each shared piece sits on screen in the mini player and in the full player. */
 @Stable
@@ -83,6 +86,14 @@ internal fun Modifier.morphFromMini(
                 translationX = (from.center.x - to.center.x) * inv
                 translationY = (from.center.y - to.center.y) * inv
             }
+            MorphMode.BarX -> {
+                // Only stretches sideways, so the wave keeps its height and the thumb its thickness.
+                val k = from.width / to.width * inv + f
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                scaleX = k
+                translationX = (from.center.x - to.center.x) * inv
+                translationY = (from.center.y - to.center.y) * inv
+            }
             MorphMode.Bar -> {
                 // The drawn bar is narrower than the box around it; scale so the bar itself lands on the mini bar.
                 val drawn = (to.width - 2f * inset.toPx()).coerceAtLeast(1f)
@@ -96,7 +107,7 @@ internal fun Modifier.morphFromMini(
         }
     }
 
-private fun smooth(t: Float): Float = t * t * (3f - 2f * t)
+internal fun smooth(t: Float): Float = t * t * (3f - 2f * t)
 
 /**
  * For pieces the mini player does not have: invisible until the player is [from] open, fully there at [to].
@@ -182,4 +193,57 @@ internal fun Modifier.morphTrail(spots: MorphSpots, part: MorphPart, anchor: Mor
         val own = spots.full[part]
         val a = spots.mini[anchor]
         if (own != null && a != null) translationY = (a.bottom - own.center.y) * (1f - f)
+    }
+
+/** Shared between the full player and the root's flying cover while the lyrics page opens. */
+@Stable
+class LyricsMorph {
+    /** How far the lyrics page is open, 0..1; only read in layer and draw blocks. */
+    var source: () -> Float = { 0f }
+    /** Where the lyrics page's small cover sits on screen. */
+    var pillArt by mutableStateOf(Rect.Zero)
+}
+
+/** A player page piece that is faded (and drifted by [dy], shrunk to [scaleTo]) out while the lyrics page opens, gone at [to]. */
+internal fun Modifier.lyricsLeave(progress: () -> Float, to: Float = 0.3f, dy: Dp = 0.dp, scaleTo: Float = 1f): Modifier =
+    graphicsLayer {
+        val t = smooth((progress() / to).coerceIn(0f, 1f))
+        alpha = 1f - t
+        translationY = t * dy.toPx()
+        val s = 1f + (scaleTo - 1f) * t
+        scaleX = s
+        scaleY = s
+    }
+
+/** A player page piece whose copy on the lyrics page takes over the moment the page starts to open. */
+internal fun Modifier.lyricsHandover(progress: () -> Float): Modifier =
+    graphicsLayer { alpha = if (progress() > 0.001f) 0f else 1f }
+
+/**
+ * The lyrics list opens out of the one-line preview: at the start the sung line sits where the preview line is, at the
+ * preview's size, and the other lines are still hidden ([LyricsPane]'s `inactiveAlpha`). [line] is false for lyrics
+ * that have no sung line to start from (static, instrumental, still loading); those just rise in.
+ * Spots: `mini[Preview]` is the preview, `full[Preview]` the box that holds the list.
+ */
+internal fun Modifier.lyricsFromPreview(spots: MorphSpots, progress: () -> Float, textScale: Float, line: Boolean): Modifier =
+    graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        if (p >= 1f) return@graphicsLayer
+        val from = spots.mini[MorphPart.Preview]
+        val to = spots.full[MorphPart.Preview]
+        val inv = 1f - p
+        if (!line || from == null || to == null || from.isEmpty || to.isEmpty) {
+            alpha = smooth(((p - 0.25f) / 0.6f).coerceIn(0f, 1f))
+            translationY = inv * 48.dp.toPx()
+            return@graphicsLayer
+        }
+        // Where the sung line sits in the list: below the 30% top padding, inside the row's own padding.
+        val padX = 12.dp.toPx()
+        val anchorY = size.height * 0.3f + 10.dp.toPx() + 17.dp.toPx() * textScale
+        val k = (17f / (28f * 1.04f * textScale)).coerceIn(0.2f, 1f) * inv + p
+        transformOrigin = TransformOrigin(padX / size.width, anchorY / size.height)
+        scaleX = k
+        scaleY = k
+        translationX = (from.left + 4.dp.toPx() - (to.left + padX)) * inv
+        translationY = (from.center.y - (to.top + anchorY)) * inv
     }

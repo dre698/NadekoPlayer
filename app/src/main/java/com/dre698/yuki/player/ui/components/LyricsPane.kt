@@ -122,13 +122,15 @@ fun LyricsPane(
     blurStrength: Float = 1f,
     align: TextAlign = TextAlign.Start,
     textScale: Float = 1f,
+    /** Opacity of every line but the sung one; the lyrics page lowers it while it opens out of the preview. */
+    inactiveAlpha: () -> Float = { 1f },
 ) {
     when {
         lyrics.instrumental -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(tr("Instrumental"), color = color.copy(alpha = 0.7f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         !lyrics.synced -> PlainLyrics(lyrics, color, align, textScale, modifier)
-        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, blurStrength, align, textScale, modifier)
+        else -> SyncedLyrics(lyrics, positionMs, isPlaying, onSeek, color, showTranslation, showRomanization, blurInactive, blurStrength, align, textScale, inactiveAlpha, modifier)
     }
 }
 
@@ -165,6 +167,7 @@ private fun SyncedLyrics(
     blurStrength: Float,
     align: TextAlign,
     textScale: Float,
+    inactiveAlpha: () -> Float,
     modifier: Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -265,6 +268,7 @@ private fun SyncedLyrics(
                     align = align,
                     primaryAgent = primaryAgent,
                     textScale = textScale,
+                    inactiveAlpha = inactiveAlpha,
                     onClick = { if (line.time >= 0 && !line.isInterlude) onSeek(line.time) },
                 )
             }
@@ -291,6 +295,7 @@ private fun LyricLineItem(
     align: TextAlign,
     primaryAgent: String?,
     textScale: Float,
+    inactiveAlpha: () -> Float,
     onClick: () -> Unit,
 ) {
     val active = role == LineRole.Active
@@ -337,7 +342,7 @@ private fun LyricLineItem(
             .fillMaxWidth()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .graphicsLayer {
-                this.alpha = alpha
+                this.alpha = if (active) alpha else alpha * inactiveAlpha()
                 scaleX = scale
                 scaleY = scale
                 transformOrigin = TransformOrigin(originX, 0.5f)
