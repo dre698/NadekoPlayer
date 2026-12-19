@@ -554,8 +554,11 @@ fun FullPlayer(
                             )
                         }
                     }
-                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.35f, 1f, dx = 120.dp)) {
-                        Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
+                    // The preview line opens the lyrics; this button stays only as the way in when the preview is off.
+                    if (!showPreview) {
+                        MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.35f, 1f, dx = 120.dp)) {
+                            Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
+                        }
                     }
                 }
 

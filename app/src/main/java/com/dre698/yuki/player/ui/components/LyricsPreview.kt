@@ -8,6 +8,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -98,32 +105,43 @@ fun LyricsPreview(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier
             .padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        AnimatedContent(
-            targetState = line,
-            transitionSpec = {
-                (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut())
-            },
-            label = "lyricsPreview",
-        ) { shown ->
-            val words = shown.words
-            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-            val featherPx = with(LocalDensity.current) { 10.dp.toPx() }
-            val base = color.copy(alpha = if (dim) 0.55f else 1f)
-            Text(
-                text = shown.text,
-                color = if (words != null && !dim) Color.Transparent else base,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { layout = it },
-                modifier = if (words != null && !dim) {
-                    Modifier.drawWithContent {
-                        drawContent()
-                        layout?.let { drawWordFill(it, words, frame.longValue, color, color.copy(alpha = UNSUNG_ALPHA), featherPx) }
-                    }
-                } else Modifier,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(
+                targetState = line,
+                transitionSpec = {
+                    (slideInVertically { it / 3 } + fadeIn()) togetherWith (slideOutVertically { -it / 3 } + fadeOut())
+                },
+                label = "lyricsPreview",
+                modifier = Modifier.weight(1f, fill = false),
+            ) { shown ->
+                val words = shown.words
+                var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                val featherPx = with(LocalDensity.current) { 10.dp.toPx() }
+                val base = color.copy(alpha = if (dim) 0.55f else 1f)
+                Text(
+                    text = shown.text,
+                    color = if (words != null && !dim) Color.Transparent else base,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layout = it },
+                    modifier = if (words != null && !dim) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            layout?.let { drawWordFill(it, words, frame.longValue, color, color.copy(alpha = UNSUNG_ALPHA), featherPx) }
+                        }
+                    } else Modifier,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            // Disclosure hint: tapping the line opens the full lyrics.
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = color.copy(alpha = 0.55f),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
