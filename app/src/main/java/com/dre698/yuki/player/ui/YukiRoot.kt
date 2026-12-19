@@ -381,6 +381,8 @@ private fun MainContent() {
             .sortedBy { it.name.lowercase() }
     }
     val songsById = remember(songs) { songs.associateBy { it.id } }
+    // Songs for the playlist covers: on the device, and the YouTube Music ones kept in playlists.
+    val coverSongs = remember(songsById, playlists) { songsById + app.yt.remote.all().associateBy { it.id } }
 
     // Each library tab keeps its own order, saved across launches.
     val songSortRaw by app.settings.songSort.flow.collectAsStateWithLifecycle()
@@ -603,6 +605,7 @@ private fun MainContent() {
                                 onCreate = { app.playlists.create(it) },
                                 onDelete = { app.playlists.delete(it.id) },
                                 compact = true,
+                                songsById = coverSongs,
                             )
                         },
                         { GenresTab(genres, bottomPadding) { detail = Detail.OfGenre(it.name) } },

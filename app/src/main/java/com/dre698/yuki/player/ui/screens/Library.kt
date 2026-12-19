@@ -21,6 +21,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.platform.LocalContext
 import com.dre698.yuki.player.ui.components.MarqueeText
+import com.dre698.yuki.player.ui.components.PlaylistCover
 import com.dre698.yuki.player.ui.components.MultiSelectionSheet
 import com.dre698.yuki.player.ui.components.SelectionActionRow
 import com.dre698.yuki.player.ui.components.SelectionCountPill
@@ -697,6 +698,8 @@ fun PlaylistsTab(
     sort: SortSpec,
     onSort: (SortSpec) -> Unit,
     compact: Boolean = false,
+    /** The songs by id, to draw the cover of a playlist from its first songs. */
+    songsById: Map<Long, Song> = emptyMap(),
 ) {
     var creating by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -721,16 +724,8 @@ fun PlaylistsTab(
                         .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (p.id == PlaylistStore.FAVORITES_ID) Icons.Rounded.Favorite else Icons.Rounded.MusicNote,
-                            null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
+                    val covers = remember(p.songIds, songsById) { p.songIds.asSequence().mapNotNull { songsById[it] }.take(4).toList() }
+                    PlaylistCover(covers, p.id == PlaylistStore.FAVORITES_ID, Modifier.size(52.dp))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
