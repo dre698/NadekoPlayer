@@ -351,6 +351,7 @@ private fun MainContent() {
         },
     )
     var addTarget by remember { mutableStateOf<Song?>(null) }
+    var addBatch by remember { mutableStateOf<List<Song>?>(null) }
     var tagTarget by remember { mutableStateOf<Song?>(null) }
     var infoTarget by remember { mutableStateOf<InfoTarget?>(null) }
 
@@ -412,6 +413,9 @@ private fun MainContent() {
             onPlayNext = { app.controller.playNext(it) },
             onEnqueue = { app.controller.enqueue(it) },
             onAddToPlaylist = { addTarget = it },
+            onPlayNextAll = { app.controller.playNextAll(it) },
+            onEnqueueAll = { app.controller.enqueueAll(it) },
+            onAddAllToPlaylist = { addBatch = it },
             onEditTags = { tagTarget = it },
             onSongInfo = { song, remove -> infoTarget = InfoTarget(song, remove) },
             onDownload = { app.downloads.enqueue(it) },
@@ -711,6 +715,19 @@ private fun MainContent() {
                 },
             )
         }
+    }
+
+    addBatch?.let { songs ->
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onDismiss = { addBatch = null },
+            onPick = { p: Playlist -> songs.forEach { app.playlists.addSong(p.id, it.id) }; addBatch = null },
+            onCreate = { name ->
+                val created = app.playlists.create(name)
+                songs.forEach { app.playlists.addSong(created.id, it.id) }
+                addBatch = null
+            },
+        )
     }
 
     infoTarget?.let { target ->

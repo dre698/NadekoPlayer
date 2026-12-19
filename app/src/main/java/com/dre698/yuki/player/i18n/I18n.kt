@@ -545,6 +545,10 @@ object I18n {
         "Your playlists and the songs you liked" to "Playlist dan lagu yang kamu sukai",
         "items" to "item",
         "Back up stats, lyrics, YouTube and more" to "Cadangkan statistik, lirik, YouTube, dan lainnya",
+        "selected" to "dipilih",
+        "Select all" to "Pilih semua",
+        "Playing next" to "Diputar berikutnya",
+        "Added to queue" to "Ditambahkan ke antrean",
     )
 }
 

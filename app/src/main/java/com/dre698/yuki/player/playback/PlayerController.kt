@@ -376,6 +376,28 @@ class PlayerController(private val context: Context, private val scope: Coroutin
         }
     }
 
+    /** Queues the songs right after the playing one, keeping their order. */
+    fun playNextAll(songs: List<Song>) = withController { c ->
+        if (songs.isEmpty()) return@withController
+        val items = songs.map { it.toMediaItem() }
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(items); c.prepare(); c.play()
+        } else {
+            c.addMediaItems(c.currentMediaItemIndex + 1, items)
+        }
+    }
+
+    /** Queues the songs at the end, keeping their order. */
+    fun enqueueAll(songs: List<Song>) = withController { c ->
+        if (songs.isEmpty()) return@withController
+        val items = songs.map { it.toMediaItem() }
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(items); c.prepare(); c.play()
+        } else {
+            c.addMediaItems(items)
+        }
+    }
+
     fun enqueue(song: Song) = withController { c ->
         if (c.mediaItemCount == 0) {
             c.setMediaItem(song.toMediaItem()); c.prepare(); c.play()

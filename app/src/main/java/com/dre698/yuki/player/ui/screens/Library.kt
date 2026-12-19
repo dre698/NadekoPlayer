@@ -16,6 +16,13 @@ import com.dre698.yuki.player.ui.components.ExpressiveMenu
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.Close
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalContext
+import com.dre698.yuki.player.ui.components.SelectionBar
+import com.dre698.yuki.player.ui.components.SongSelection
+import com.dre698.yuki.player.ui.components.rememberSongSelection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
@@ -113,6 +120,10 @@ class LibraryActions(
     val onEditTags: (Song) -> Unit = {},
     /** Opens the sheet of a song (its actions and details); [onRemove] adds "remove from playlist" to it. */
     val onSongInfo: (Song, (() -> Unit)?) -> Unit = { _, _ -> },
+    /** Batch versions used when several songs are picked; the lists are in the order they were picked. */
+    val onPlayNextAll: (List<Song>) -> Unit = {},
+    val onEnqueueAll: (List<Song>) -> Unit = {},
+    val onAddAllToPlaylist: (List<Song>) -> Unit = {},
 )
 
 @Composable
@@ -178,6 +189,7 @@ private fun CompactHeader(label: String, trailing: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     song: Song,
@@ -189,22 +201,51 @@ fun SongRow(
     shape: Shape = RoundedCornerShape(24.dp),
     /** Off where the cover is already shown by a header, like the songs of an album. */
     showArt: Boolean = true,
+    /** When given, a long press picks the song and, once any song is picked, a tap picks or drops it. */
+    selection: SongSelection? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val tint = if (isCurrent) scheme.onSecondaryContainer else scheme.onSurface
+    val selecting = selection?.active == true
+    val selected = selection?.isSelected(song.id) == true
+    val tint = when {
+        selected -> scheme.onPrimaryContainer
+        isCurrent -> scheme.onSecondaryContainer
+        else -> scheme.onSurface
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 1.dp)
             // The playing song breaks out of its group as a pill.
             .clip(if (isCurrent) RoundedCornerShape(36.dp) else shape)
-            .background(if (isCurrent) scheme.secondaryContainer else scheme.surfaceContainer)
-            .clickable(onClick = onClick)
+            .background(
+                when {
+                    selected -> scheme.primaryContainer
+                    isCurrent -> scheme.secondaryContainer
+                    else -> scheme.surfaceContainer
+                },
+            )
+            .combinedClickable(
+                onClick = { if (selecting && selection != null) selection.toggle(song.id) else onClick() },
+                onLongClick = selection?.let { s -> { s.toggle(song.id) } },
+            )
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showArt) {
-            SongArt(song, Modifier.size(52.dp), RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp))
+            val artShape = RoundedCornerShape(if (isCurrent && isPlaying) 26.dp else 16.dp)
+            Box(contentAlignment = Alignment.Center) {
+                SongArt(song, Modifier.size(52.dp), artShape)
+                if (selected) {
+                    // The number is the place of the song in the order it was picked.
+                    Box(
+                        Modifier.size(52.dp).clip(artShape).background(scheme.primary.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("${selection?.position(song.id) ?: 0}", color = scheme.onPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Spacer(Modifier.width(14.dp))
         } else {
             Spacer(Modifier.width(8.dp))
@@ -213,14 +254,18 @@ fun SongRow(
             Text(song.title, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
             Text(
                 song.artists.joinToString(", ") + if (song.durationMs > 0) " · ${formatTime(song.durationMs)}" else "",
-                color = if (isCurrent) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
+                color = if (selected || isCurrent) tint.copy(alpha = 0.75f) else scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(shapes = IconButtonDefaults.shapes(), onClick = { actions.onSongInfo(song, onRemove) }) {
-            Icon(Icons.Rounded.MoreVert, tr("More"))
+        if (selecting) {
+            Spacer(Modifier.width(16.dp))
+        } else {
+            IconButton(shapes = IconButtonDefaults.shapes(), onClick = { actions.onSongInfo(song, onRemove) }) {
+                Icon(Icons.Rounded.MoreVert, tr("More"))
+            }
         }
     }
 }
@@ -245,6 +290,7 @@ fun SongList(
     onRemove: ((Song) -> Unit)? = null,
     /** Text for the scroll bar bubble of a song, or null to show its position instead. */
     label: ((Song) -> String?)? = null,
+    selection: SongSelection? = null,
 ) {
     val headerItems = if (header != null) 1 else 0
     FastScrollLazyColumn(
@@ -265,6 +311,7 @@ fun SongList(
                 onClick = { actions.onPlay(songs, i) },
                 onRemove = onRemove?.let { r -> { r(song) } },
                 shape = groupShape(i, songs.size),
+                selection = selection,
             )
         }
     }
@@ -285,6 +332,8 @@ fun SongsTab(
     var query by rememberSaveable { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val selection = rememberSongSelection()
+    val context = LocalContext.current
     val filtered = remember(songs, query) {
         if (query.isBlank()) songs else songs.filter {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
@@ -295,10 +344,32 @@ fun SongsTab(
         searching = false
         focusManager.clearFocus()
     }
-    val searchBack = rememberBackProgress(searching && !LocalBackBlocked.current) { closeSearch() }
+    val selectBack = rememberBackProgress(selection.active && !LocalBackBlocked.current) { selection.clear() }
+    val searchBack = rememberBackProgress(searching && !selection.active && !LocalBackBlocked.current) { closeSearch() }
+    /** The picked songs in the order they were picked; the picking ends with them. */
+    fun takeSelected(): List<Song> = selection.songs(songs).also { selection.clear() }
     Column(Modifier.fillMaxSize()) {
         Column {
-            if (searching) {
+            if (selection.active) {
+                SelectionBar(
+                    count = selection.count,
+                    onClose = { selection.clear() },
+                    onSelectAll = { selection.selectAll(filtered) },
+                    onPlay = { val picked = takeSelected(); if (picked.isNotEmpty()) actions.onPlay(picked, 0) },
+                    onPlayNext = {
+                        val picked = takeSelected()
+                        actions.onPlayNextAll(picked)
+                        Toast.makeText(context, "${tr("Playing next")} (${picked.size})", Toast.LENGTH_SHORT).show()
+                    },
+                    onEnqueue = {
+                        val picked = takeSelected()
+                        actions.onEnqueueAll(picked)
+                        Toast.makeText(context, "${tr("Added to queue")} (${picked.size})", Toast.LENGTH_SHORT).show()
+                    },
+                    onAddToPlaylist = { val picked = takeSelected(); if (picked.isNotEmpty()) actions.onAddAllToPlaylist(picked) },
+                    modifier = Modifier.predictiveShrink(selectBack),
+                )
+            } else if (searching) {
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).predictiveShrink(searchBack),
@@ -359,7 +430,7 @@ fun SongsTab(
                     }
                 }
             }
-            if (!compact) {
+            if (!compact && !selection.active) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(shapes = ButtonDefaults.shapes(),
                         onClick = { actions.onPlay(filtered, 0) },
@@ -381,7 +452,7 @@ fun SongsTab(
                     }
                 }
             }
-            if (!compact) Spacer(Modifier.height(12.dp))
+            if (!compact && !selection.active) Spacer(Modifier.height(12.dp))
         }
         SongList(
             songs = filtered,
@@ -392,6 +463,7 @@ fun SongsTab(
             modifier = Modifier.weight(1f),
             listModifier = Modifier.clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)),
             label = Sorts.songLabeler(sort.key),
+            selection = selection,
         )
     }
 }
