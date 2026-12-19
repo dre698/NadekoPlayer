@@ -200,6 +200,16 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
     val dragX = remember { Animatable(0f) }
     val threshold = with(LocalDensity.current) { 72.dp.toPx() }
     val swipe = rememberDraggableState { d -> scope.launch { dragX.snapTo(dragX.value + d) } }
+    // What the full player's shared pieces have to look like when they land on the mini player.
+    val titleSp = (if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).fontSize.value
+    val artistSp = MaterialTheme.typography.bodySmall.fontSize.value
+    val density = LocalDensity.current
+    androidx.compose.runtime.SideEffect {
+        spots.miniSp[MorphPart.Title] = titleSp
+        spots.miniSp[MorphPart.Artist] = artistSp
+        val unitDp = if (compact) 40.dp else 48.dp
+        spots.miniCorner[MorphPart.Play] = with(density) { (if (playing) (if (compact) 12.dp else 14.dp) else unitDp / 2).toPx() }
+    }
 
     Surface(
         onClick = onExpand,
@@ -519,7 +529,10 @@ fun FullPlayer(
                         Column(Modifier.fillMaxWidth()) {
                             MarqueeText(
                                 shown?.title.orEmpty(),
-                                modifier = Modifier.morphSpot(spots.full, MorphPart.Title).morphFromMini(spots, MorphPart.Title, MorphMode.Text, expansion),
+                                modifier = Modifier
+                                    .morphSpot(spots.full, MorphPart.Title)
+                                    .morphFromMini(spots, MorphPart.Title, MorphMode.Text, expansion, fullSp = 28f)
+                                    .morphTint(scheme.onSecondaryContainer, expansion),
                                 fontSize = 28.sp,
                                 lineHeight = 34.sp,
                                 fontWeight = FontWeight.Bold,
@@ -530,7 +543,8 @@ fun FullPlayer(
                                 color = scheme.onPrimaryContainer.copy(alpha = 0.7f),
                                 modifier = Modifier
                                     .morphSpot(spots.full, MorphPart.Artist)
-                                    .morphFromMini(spots, MorphPart.Artist, MorphMode.Text, expansion)
+                                    .morphFromMini(spots, MorphPart.Artist, MorphMode.Text, expansion, fullSp = MaterialTheme.typography.titleMedium.fontSize.value)
+                                    .morphTint(scheme.onSecondaryContainer, expansion)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         if (names.size > 1) showArtists = true
@@ -539,20 +553,23 @@ fun FullPlayer(
                             )
                         }
                     }
-                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.5f, 0.9f, dx = 120.dp)) {
+                    MorphIconButton(onClick = { showLyrics = true }, container = scheme.onPrimary, content = scheme.primary, modifier = Modifier.morphSlide(expansion, 0.35f, 1f, dx = 120.dp)) {
                         Icon(Icons.Rounded.LyricsIcon, tr("Lyrics"))
                     }
                 }
 
                 val previewSong = song
                 if (showPreview && previewSong != null) {
-                    LyricsPreview(previewSong, onClick = { showLyrics = true }, modifier = Modifier.padding(top = 4.dp).morphEnter(expansion, 0.6f, 0.95f, dy = 16.dp))
+                    LyricsPreview(previewSong, onClick = { showLyrics = true }, modifier = Modifier.padding(top = 4.dp).morphSpot(spots.full, MorphPart.Preview).morphGap(spots, MorphPart.Preview, MorphPart.Artist, MorphPart.Seek, expansion, 0.3f, 0.9f))
                 } else {
                     Spacer(Modifier.height(8.dp))
                 }
                 SeekSection(
                     song,
-                    barModifier = Modifier.morphSpot(spots.full, MorphPart.Seek).morphFromMini(spots, MorphPart.Seek, MorphMode.Bar, expansion),
+                    barModifier = Modifier
+                        .morphSpot(spots.full, MorphPart.Seek)
+                        .morphFromMini(spots, MorphPart.Seek, MorphMode.Bar, expansion, inset = 8.dp)
+                        .morphTint(scheme.primary, expansion),
                     labelsModifier = Modifier.morphEnter(expansion, 0.6f, 0.9f, dy = 8.dp),
                 )
 
@@ -564,13 +581,14 @@ fun FullPlayer(
                         onClick = controller::togglePlay,
                         container = scheme.tertiary,
                         content = scheme.onTertiary,
-                        modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Play).morphFromMini(spots, MorphPart.Play, MorphMode.Button, expansion),
+                        modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Play).morphFromMini(spots, MorphPart.Play, MorphMode.Move, expansion),
+                        morph = morphButton(spots, MorphPart.Play, expansion, miniContainer = scheme.primary, miniContent = scheme.onPrimary, miniIconScale = 0.6f),
                         height = 88.dp,
                         restCorner = if (playingState) 28.dp else 44.dp,
                     ) {
                         Icon(if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playingState) tr("Pause") else tr("Play"), Modifier.size(40.dp))
                     }
-                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Next).morphFromMini(spots, MorphPart.Next, MorphMode.Button, expansion), height = 88.dp) {
+                    MorphIconButton(onClick = controller::next, container = scheme.primary, content = scheme.onPrimary, modifier = Modifier.weight(1f).morphSpot(spots.full, MorphPart.Next).morphFromMini(spots, MorphPart.Next, MorphMode.Move, expansion), height = 88.dp, morph = morphButton(spots, MorphPart.Next, expansion, miniContainer = scheme.primary.copy(alpha = 0f), miniContent = scheme.onSecondaryContainer, miniIconScale = 0.75f)) {
                         Icon(Icons.Rounded.SkipNext, tr("Next"), Modifier.size(32.dp))
                     }
                 }
