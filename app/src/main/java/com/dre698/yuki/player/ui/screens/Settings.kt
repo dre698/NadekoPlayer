@@ -12,10 +12,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -111,6 +113,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -119,6 +122,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dre698.yuki.player.BuildConfig
+import com.dre698.yuki.player.R
 import com.dre698.yuki.player.data.ArtistImages
 import com.dre698.yuki.player.data.ArtistSplit
 import com.dre698.yuki.player.data.BackupInfo
@@ -834,8 +838,10 @@ private fun AboutPage() {
             .clip(RoundedCornerShape(28.dp)).background(s.surfaceContainerHigh).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(s.primaryContainer), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.MusicNote, null, Modifier.size(32.dp), tint = s.onPrimaryContainer)
+        // The launcher icon's two layers, drawn at 108/72 of the box so only the visible 72dp part of the adaptive icon shows.
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.mipmap.ic_launcher_background), null, Modifier.requiredSize(96.dp))
+            Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.requiredSize(96.dp))
         }
         Spacer(Modifier.width(16.dp))
         Column {
