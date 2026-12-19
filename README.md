@@ -11,13 +11,14 @@
 <br/>
 
 [![Latest release](https://img.shields.io/github/v/release/dre698/YukiPlayer?style=for-the-badge&labelColor=0d1117)](https://github.com/dre698/YukiPlayer/releases)
+[![License](https://img.shields.io/github/license/dre698/YukiPlayer?style=for-the-badge&labelColor=0d1117)](https://github.com/dre698/YukiPlayer/blob/main/LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/dre698/YukiPlayer/total?style=for-the-badge&labelColor=0d1117)](https://github.com/dre698/YukiPlayer/releases)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green?style=for-the-badge&logo=android&labelColor=0d1117)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-purple?style=for-the-badge&logo=kotlin&labelColor=0d1117)
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**Build**](#build) · [**Structure**](#project-structure) · [**Disclaimer**](#disclaimer)
+[**Download**](#download) · [**Features**](#features) · [**Build**](#build) · [**Structure**](#project-structure) · [**Disclaimer**](#disclaimer) · [**License**](#license)
 
 </div>
 
@@ -161,6 +162,16 @@ Yuki Player is an independent third-party audio player. It is **not** associated
 
 * **No media hosting:** it does not host or store copyrighted music. It scans local storage or streams from public and user-authenticated sources.
 * **Your responsibility:** make sure your usage follows your local copyright laws and the terms of the services you connect to.
+
+</div>
+
+---
+
+<div align="center">
+
+<h1><a id="license"></a>License</h1>
+
+This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details.
 
 </div>
 
