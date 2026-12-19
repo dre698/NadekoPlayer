@@ -2,6 +2,9 @@
 
 package com.dre698.yuki.player.ui
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
+import com.dre698.yuki.player.ui.screens.QueueSheetState
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
@@ -314,30 +317,42 @@ private fun MainContent() {
             setExpanded(target, f)
         },
     )
-    // The open player has its own drag: pulling up past fully expanded opens the queue.
-    var showQueue by remember { mutableStateOf(false) }
+    // The open player has its own drag: pulling up past fully expanded drags the queue sheet in under the finger.
+    val queue = remember { QueueSheetState(scope) }
+    SideEffect { if (queue.heightPx <= 0f) queue.heightPx = containerH }
+    LaunchedEffect(Unit) { snapshotFlow { expansion.value >= 0.999f }.collect { queue.armed = it } }
+    LaunchedEffect(sheetVisible) { if (!sheetVisible) queue.reset() }
+    val queueVisible by remember { derivedStateOf { queue.open > 0f } }
     // The lyrics page owns vertical drags, so pulling up there must not open the queue.
     var lyricsOpen by remember { mutableStateOf(false) }
-    val queueSwipe = with(LocalDensity.current) { 72.dp.toPx() }
-    val pullUp = remember { floatArrayOf(0f) }
+    val queueDrag = remember { booleanArrayOf(false) }
     val draggedDown = remember { booleanArrayOf(false) }
     val playerDrag = rememberDraggableState { delta ->
-        if (!draggedDown[0] && expansion.value >= 0.999f && (delta < 0f || pullUp[0] > 0f)) {
-            pullUp[0] = (pullUp[0] - delta).coerceAtLeast(0f)
-        } else {
-            draggedDown[0] = true
-            scope.launch { expansion.snapTo((expansion.value - delta / containerH).coerceIn(0f, 1f)) }
+        when {
+            queueDrag[0] -> queue.dragByPx(-delta)
+            !draggedDown[0] && !lyricsOpen && expansion.value >= 0.999f && delta < 0f -> {
+                queueDrag[0] = true
+                queue.dragByPx(-delta)
+            }
+            !draggedDown[0] && expansion.value >= 0.999f && delta < 0f -> Unit
+            else -> {
+                draggedDown[0] = true
+                scope.launch { expansion.snapTo((expansion.value - delta / containerH).coerceIn(0f, 1f)) }
+            }
         }
     }
     val playerDragModifier = Modifier.draggable(
         state = playerDrag,
         orientation = Orientation.Vertical,
         onDragStarted = {
-            pullUp[0] = 0f
+            queueDrag[0] = false
             draggedDown[0] = false
         },
         onDragStopped = { v ->
-            if (draggedDown[0]) {
+            if (queueDrag[0]) {
+                queueDrag[0] = false
+                queue.settle(v, fromOpen = false)
+            } else if (draggedDown[0]) {
                 val f = -v / containerH
                 val target = when {
                     f > 1.2f -> true
@@ -345,8 +360,6 @@ private fun MainContent() {
                     else -> expansion.value > 0.5f
                 }
                 setExpanded(target, f)
-            } else if (!lyricsOpen && (pullUp[0] > queueSwipe || (pullUp[0] > 0f && v < -1200f))) {
-                showQueue = true
             }
         },
     )
@@ -662,8 +675,7 @@ private fun MainContent() {
             AlbumTheme(current) {
                 FullPlayer(
                     onCollapse = { setExpanded(false) },
-                    showQueue = showQueue,
-                    onShowQueueChange = { showQueue = it },
+                    queue = queue,
                     onLyricsOpenChange = { lyricsOpen = it },
                     onOpenArtist = { name ->
                         setExpanded(false)
@@ -774,7 +786,7 @@ private fun MainContent() {
         onDragging = { draggingBack = it },
         onBack = { detail = detail.parent },
     )
-    PredictiveBackHandler(enabled = sheetVisible && !showQueue) { progress ->
+    PredictiveBackHandler(enabled = sheetVisible && !queueVisible) { progress ->
         try {
             progress.collect { backAnim.snapTo(it.progress) }
             setExpanded(false)

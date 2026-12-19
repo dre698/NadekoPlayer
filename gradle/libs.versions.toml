@@ -16,6 +16,7 @@ desugar = "2.1.5"
 kuromoji = "0.9.0"
 taglib = "1.0.6"
 glance = "1.1.1"
+reorderables = "3.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,6 +37,7 @@ newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", versio
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar" }
 kuromoji-ipadic = { module = "com.atilika.kuromoji:kuromoji-ipadic", version.ref = "kuromoji" }
 taglib = { group = "io.github.kyant0", name = "taglib", version.ref = "taglib" }
+reorderables = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderables" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 [plugins]

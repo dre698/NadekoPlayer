@@ -102,6 +102,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -256,8 +257,7 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
 fun FullPlayer(
     onCollapse: () -> Unit,
     onOpenArtist: (String) -> Unit,
-    showQueue: Boolean,
-    onShowQueueChange: (Boolean) -> Unit,
+    queue: QueueSheetState,
     onLyricsOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -481,7 +481,7 @@ fun FullPlayer(
                         Icon(Icons.Rounded.Tune, tr("Playback"))
                     }
                     Spacer(Modifier.width(8.dp))
-                    MorphIconButton(onClick = { onShowQueueChange(true) }, container = scheme.onPrimary, content = scheme.primary, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
+                    MorphIconButton(onClick = { queue.animateTo(1f) }, container = scheme.onPrimary, content = scheme.primary, width = 56.dp, height = 48.dp, restCorner = 16.dp) {
                         Icon(Icons.AutoMirrored.Filled.QueueMusic, tr("Queue"))
                     }
                 }
@@ -600,8 +600,10 @@ fun FullPlayer(
         }
     }
 
-    if (showQueue) {
-        AlbumTheme(song, ColorSpec.SpecVersion.SPEC_2025) { QueueSheet(onDismiss = { onShowQueueChange(false) }) }
+    // Kept composed while the player is fully up so a pull from the bottom finds the sheet ready and can move it live.
+    val queueComposed by remember { derivedStateOf { queue.open > 0f || queue.armed } }
+    if (queueComposed) {
+        AlbumTheme(song, ColorSpec.SpecVersion.SPEC_2025) { QueueSheet(queue) }
     }
     if (showPlayback) PlaybackSheet(onDismiss = { showPlayback = false })
     if (showArtists) {
@@ -964,227 +966,4 @@ private fun ArtistPickerSheet(artists: List<String>, onDismiss: () -> Unit, onPi
             }
         }
     }
-}
-
-private enum class QueueState { Played, Current, Upcoming }
-
-/** The queue in play order: what already played (dimmed), the current song as a pill, then what comes next. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueSheet(onDismiss: () -> Unit) {
-    val controller = LocalContext.current.yuki.controller
-    val entries by controller.queueOrder.collectAsStateWithLifecycle()
-    val index by controller.queueIndex.collectAsStateWithLifecycle()
-    val shuffle by controller.shuffle.collectAsStateWithLifecycle()
-    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    val cur = entries.indexOfFirst { it.window == index }
-    val played = if (cur > 0) entries.subList(0, cur) else emptyList()
-    val upcoming = if (cur >= 0) entries.subList(cur + 1, entries.size) else entries
-    val total = entries.sumOf { it.song.durationMs }
-
-    PredictiveBottomSheet(onDismiss = onDismiss, fillHeight = true) {
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            Text(tr("Queue"), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-            Text(
-                buildString {
-                    append("${entries.size} ${tr("songs")}")
-                    if (total > 0) append(" · ${formatTime(total)}")
-                    if (shuffle) append(" · ${tr("Shuffle")}")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        // Open with the playing song at the top, the played ones just above it.
-        val start = if (played.isEmpty()) 0 else played.size + 1
-        val state = rememberLazyListState(initialFirstVisibleItemIndex = start)
-        // Dragging reorders this copy only; the player is told once, when the finger lifts.
-        val local = remember(upcoming) { upcoming.toMutableStateList() }
-        val upcomingNow by rememberUpdatedState(upcoming)
-        val localNow by rememberUpdatedState(local)
-        var dragKey by remember { mutableStateOf<String?>(null) }
-        var dragY by remember { mutableFloatStateOf(0f) }
-        LazyColumn(state = state, contentPadding = PaddingValues(bottom = navInset + 16.dp)) {
-            if (played.isNotEmpty()) {
-                item(key = "played-label") { QueueLabel(tr("Played")) }
-                itemsIndexed(played, key = { _, e -> "p${e.window}" }) { i, e ->
-                    QueueRow(e, groupShape(i, played.size), QueueState.Played, { controller.skipTo(e.window) }, null, Modifier.animateItem())
-                }
-            }
-            if (cur >= 0) {
-                item(key = "now-label") { QueueLabel(tr("Now playing")) }
-                item(key = "now") {
-                    QueueRow(entries[cur], RoundedCornerShape(36.dp), QueueState.Current, { controller.skipTo(entries[cur].window) }, null, Modifier.animateItem())
-                }
-            }
-            if (local.isNotEmpty()) {
-                item(key = "up-label") { QueueLabel("${tr("Up next")} · ${local.size}") }
-                itemsIndexed(local, key = { _, e -> "u${e.window}" }) { i, e ->
-                    val key = "u${e.window}"
-                    val dragging = dragKey == key
-                    val shape = groupShape(i, local.size)
-                    val remove = { controller.removeFromQueue(e.window) }
-                    // In shuffle the list is the shuffled order, which a move would not follow; no handle there.
-                    val handle = if (shuffle) null else Modifier.pointerInput(key) {
-                        val finish = {
-                            val from = upcomingNow.indexOfFirst { it.window == e.window }
-                            val to = localNow.indexOfFirst { it.window == e.window }
-                            dragKey = null
-                            dragY = 0f
-                            if (from >= 0 && to >= 0 && from != to) controller.moveInQueue(e.window, upcomingNow[to].window)
-                        }
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                dragKey = key
-                                dragY = 0f
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragY += amount.y
-                                val at = localNow.indexOfFirst { it.window == e.window }
-                                val size = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.size ?: 0
-                                if (at >= 0 && size > 0) {
-                                    if (dragY > size && at < localNow.lastIndex) {
-                                        localNow.add(at + 1, localNow.removeAt(at))
-                                        dragY -= size
-                                    } else if (dragY < -size && at > 0) {
-                                        localNow.add(at - 1, localNow.removeAt(at))
-                                        dragY += size
-                                    }
-                                }
-                            },
-                            onDragEnd = { finish() },
-                            onDragCancel = { finish() },
-                        )
-                    }
-                    // Swipe either way to drop a song from the queue; the neighbours slide up to close the gap.
-                    // The dragged row follows the finger, so it skips the placement animation.
-                    SwipeToRemove(
-                        shape,
-                        onRemove = { remove() },
-                        modifier = if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragY } else Modifier.animateItem(),
-                    ) {
-                        QueueRow(e, shape, QueueState.Upcoming, { controller.skipTo(e.window) }, { remove() }, dragHandle = handle)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueueLabel(text: String) {
-    Text(
-        text,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun QueueRow(
-    entry: QueueEntry,
-    shape: Shape,
-    state: QueueState,
-    onClick: () -> Unit,
-    onRemove: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    dragHandle: Modifier? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val current = state == QueueState.Current
-    val dim = if (state == QueueState.Played) 0.55f else 1f
-    val title = if (current) scheme.onSecondaryContainer else scheme.onSurface
-    val sub = if (current) scheme.onSecondaryContainer.copy(alpha = 0.75f) else scheme.onSurfaceVariant
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 1.dp)
-            .clip(shape)
-            .background(if (current) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = if (onRemove != null) 4.dp else 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SongArt(
-            entry.song,
-            Modifier.size(52.dp).alpha(dim),
-            RoundedCornerShape(if (current) 26.dp else 16.dp),
-            px = 128,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                entry.song.title,
-                color = title.copy(alpha = dim),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                entry.song.artists.joinToString(", "),
-                color = sub.copy(alpha = sub.alpha * dim),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (dragHandle != null) {
-            Icon(
-                Icons.Rounded.DragHandle,
-                tr("Reorder"),
-                dragHandle.padding(horizontal = 8.dp).size(24.dp),
-                tint = scheme.onSurfaceVariant,
-            )
-        }
-        if (onRemove != null) {
-            IconButton(shapes = IconButtonDefaults.shapes(), onClick = onRemove) { Icon(Icons.Rounded.Close, tr("Remove from queue")) }
-        }
-    }
-}
-
-/** Swipe a row sideways to remove it; the red track grows under the row as it moves. */
-@Composable
-private fun SwipeToRemove(shape: Shape, onRemove: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled) onRemove()
-            value != SwipeToDismissBoxValue.Settled
-        },
-    )
-    SwipeToDismissBox(
-        state = state,
-        modifier = modifier,
-        backgroundContent = {
-            val dir = state.dismissDirection
-            if (dir != SwipeToDismissBoxValue.Settled) {
-                val progress = state.progress.coerceIn(0f, 1f)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 1.dp)
-                        .clip(shape)
-                        .background(scheme.errorContainer.copy(alpha = 0.4f + 0.6f * progress))
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd,
-                ) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        tr("Remove from queue"),
-                        Modifier.graphicsLayer {
-                            val k = 0.6f + 0.4f * progress
-                            scaleX = k
-                            scaleY = k
-                        },
-                        tint = scheme.onErrorContainer,
-                    )
-                }
-            }
-        },
-    ) { content() }
 }

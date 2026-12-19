@@ -97,5 +97,6 @@ dependencies {
     implementation(libs.newpipe.extractor)
     implementation(libs.kuromoji.ipadic)
     implementation(libs.taglib)
+    implementation(libs.reorderables)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
