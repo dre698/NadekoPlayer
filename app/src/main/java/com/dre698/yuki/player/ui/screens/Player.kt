@@ -204,11 +204,12 @@ fun MiniPlayer(song: Song, onExpand: () -> Unit, modifier: Modifier = Modifier, 
     val titleSp = (if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).fontSize.value
     val artistSp = MaterialTheme.typography.bodySmall.fontSize.value
     val density = LocalDensity.current
+    // Worked out here, not inside the effect: reading `playing` in this body is what makes the corner follow play and pause.
+    val playCornerPx = with(density) { (if (playing) (if (compact) 12.dp else 14.dp) else (if (compact) 40.dp else 48.dp) / 2).toPx() }
     androidx.compose.runtime.SideEffect {
         spots.miniSp[MorphPart.Title] = titleSp
         spots.miniSp[MorphPart.Artist] = artistSp
-        val unitDp = if (compact) 40.dp else 48.dp
-        spots.miniCorner[MorphPart.Play] = with(density) { (if (playing) (if (compact) 12.dp else 14.dp) else unitDp / 2).toPx() }
+        spots.miniCorner[MorphPart.Play] = playCornerPx
     }
 
     Surface(
