@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import com.dre698.yuki.player.yuki
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,11 @@ fun MarqueeText(
 ) {
     val measurer = rememberTextMeasurer()
     val resolved = style.merge(color = color, fontSize = fontSize, fontWeight = fontWeight, lineHeight = lineHeight)
+    val enabled by LocalContext.current.yuki.settings.marqueeText.flow.collectAsStateWithLifecycle()
+    if (!enabled) {
+        Text(text, modifier = modifier, style = resolved, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        return
+    }
     BoxWithConstraints(modifier) {
         val maxWidth = constraints.maxWidth
         val textWidth = remember(text, resolved) {

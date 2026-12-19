@@ -175,6 +175,7 @@ private val searchIndex = listOf(
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.DarkMode, "App theme", "Follow the system or force light or dark"),
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Contrast, "Pure black", "Use black backgrounds in the dark theme"),
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.ViewAgenda, "Compact bars", "A smaller navigation bar and mini player"),
+    Hit(SettingsCategory.APPEARANCE, Icons.Rounded.SwapHoriz, "Scrolling title", "Long titles scroll instead of being cut off"),
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Wallpaper, "Wallpaper colors", "Take the accent color from your wallpaper"),
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.ColorLens, "Album colors in player", "Tint the player with colors from the cover"),
     Hit(SettingsCategory.APPEARANCE, Icons.Rounded.Brush, "Color style", "How strongly the cover colors show in the player"),
@@ -396,6 +397,7 @@ private fun AppearancePage() {
     }
     Section(tr("Layout")) {
         SwitchRow(tr("Compact bars"), tr("A smaller navigation bar and mini player"), settings.compactBars, Icons.Rounded.ViewAgenda)
+        SwitchRow(tr("Scrolling title"), tr("Long titles scroll instead of being cut off"), settings.marqueeText, Icons.Rounded.SwapHoriz)
     }
 }
 

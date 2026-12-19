@@ -137,6 +137,8 @@ object I18n {
         "Use black backgrounds in the dark theme" to "Pakai latar hitam di tema gelap",
         "Compact bars" to "Bar ringkas",
         "A smaller navigation bar and mini player" to "Bar navigasi dan mini player yang lebih kecil",
+        "Scrolling title" to "Judul berjalan",
+        "Long titles scroll instead of being cut off" to "Judul panjang bergulir, tidak terpotong",
         "File info" to "Info file",
         "Show sample rate, bitrate and codec under the seek bar" to "Tampilkan sample rate, bitrate, dan codec di bawah seekbar",
         "Playback" to "Pemutaran",

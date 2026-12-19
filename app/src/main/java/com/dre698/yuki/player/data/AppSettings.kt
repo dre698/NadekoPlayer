@@ -81,6 +81,8 @@ class AppSettings(context: Context) {
 
     /** A smaller floating nav bar and mini player. */
     val compactBars = BoolPref(prefs, "compact_bars", false)
+    /** Long titles scroll (marquee) instead of being cut off with an ellipsis. */
+    val marqueeText = BoolPref(prefs, "marquee_text", true)
 
     /** Pause when headphones are unplugged or the Bluetooth device disconnects. */
     val pauseOnUnplug = BoolPref(prefs, "pause_on_unplug", true)
